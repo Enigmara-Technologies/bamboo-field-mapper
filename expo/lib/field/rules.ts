@@ -1,4 +1,4 @@
-import type { FieldRecord } from "./types";
+import type { FieldRecord, RejectReason, SharedGrid } from "./types";
 
 /** Geode Protocol planting cell resolution: one bamboo clump per H3 resolution-14 cell. */
 export const GEODE_RES = 14;
@@ -92,4 +92,78 @@ export function offlineMapPlan(lat: number, lng: number, radiusKm: number) {
   while (maxZoom > 12 && total(maxZoom) > MAX_OFFLINE_TILES) maxZoom--;
   const tiles = total(maxZoom);
   return { radiusKm: km, ne, sw, minZoom, maxZoom, tiles, megabytes: Math.max(10, Math.round((tiles * 0.03) / 10) * 10) };
+}
+
+/** Bamboo is planted this far apart, centre to centre, until the server says otherwise. */
+export const DEFAULT_MIN_SPACING_M = 5.5;
+
+/** Ground distance in metres between two positions. */
+export function distanceM(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad;
+  const dLng = (b.lng - a.lng) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6371008.8 * Math.asin(Math.sqrt(h));
+}
+
+/** A planting distance from the server is used only when it is a sensible number of metres. */
+export function validSpacing(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 1 && value <= 50;
+}
+
+/** The farmer's own bamboo cells. A spot the server turned down is not a bamboo. */
+export function myCells(records: FieldRecord[]): Set<string> {
+  return new Set(records.filter((r) => r.kind === "spot" && r.sync !== "rejected").map((r) => r.cell));
+}
+
+export type SpotBlock =
+  | { reason: "mine" }
+  | { reason: "taken" }
+  | { reason: "tooClose"; distanceM: number };
+
+/**
+ * Whether a bamboo may be registered in a cell, given the distance to the nearest bamboo of any farmer.
+ * Never closer than the planting distance: exactly the distance is allowed, anything under it is not.
+ */
+export function spotBlock(input: { mine: boolean; taken: boolean; nearestM: number | null; minSpacingM: number }): SpotBlock | null {
+  if (input.mine) return { reason: "mine" };
+  if (input.taken) return { reason: "taken" };
+  if (input.nearestM != null && input.nearestM < input.minSpacingM) return { reason: "tooClose", distanceM: input.nearestM };
+  return null;
+}
+
+/** The closest distance the grid offers that still keeps the planting distance: where the next bamboo should go. */
+export function bestSpacing(gridDistancesM: number[], minSpacingM: number): number | null {
+  let best: number | null = null;
+  for (const d of gridDistancesM) if (d >= minSpacingM && (best == null || d < best)) best = d;
+  return best;
+}
+
+export interface GridUpdate {
+  /** True when `cells` is the whole list and replaces what the phone has. */
+  full?: unknown;
+  cells?: unknown;
+  removed?: unknown;
+  cursor?: unknown;
+  minSpacingM?: unknown;
+}
+
+const isCell = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{15}$/.test(v);
+
+/** Fold one answer from the server into the list kept on the phone. Anything malformed in it is ignored. */
+export function mergeGrid(current: SharedGrid, update: GridUpdate, now: number): SharedGrid {
+  const cells = new Set(update.full === true ? [] : current.cells);
+  if (Array.isArray(update.cells)) for (const c of update.cells) if (isCell(c)) cells.add(c);
+  if (Array.isArray(update.removed)) for (const c of update.removed) if (isCell(c)) cells.delete(c);
+  return {
+    cells: [...cells],
+    cursor: typeof update.cursor === "string" && update.cursor ? update.cursor : current.cursor,
+    minSpacingM: validSpacing(update.minSpacingM) ? update.minSpacingM : current.minSpacingM,
+    updatedAt: now,
+  };
+}
+
+/** Why the server turned a spot down, when it says so in a way the phone understands. */
+export function rejectReason(value: unknown): RejectReason | null {
+  return value === "cell_taken" || value === "too_close" ? value : null;
 }

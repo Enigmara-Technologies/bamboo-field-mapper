@@ -2,7 +2,7 @@ import type * as MapboxModule from "@rnmapbox/maps";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
-import { cellAt, cellsAround } from "@/lib/field/h3";
+import { cellAt, cellsAround, cellStates } from "@/lib/field/h3";
 import { Mapbox } from "@/lib/field/native";
 import { latLngAt, metresFrom } from "@/lib/field/rules";
 import { palette } from "@/lib/theme";
@@ -16,11 +16,15 @@ const RINGS = 14;
 const LINE = palette.light.background;
 const MARK = palette.dark.primary;
 const DOT = palette.light.foreground;
+const BLOCKED = palette.dark.destructive;
 
 interface Props {
   me: { lat: number; lng: number; accuracyM: number | null };
   selected: string;
   marked: Set<string>;
+  /** Cells registered by any farmer, and the distance bamboo must keep. */
+  taken: Set<string>;
+  minSpacingM: number;
   onSelect: (cell: string) => void;
   label: string;
   /** True while the map keeps the farmer in the middle. */
@@ -47,7 +51,7 @@ const polygon = (cell: string, corners: [number, number][]) => ({
 });
 const collection = <T,>(features: T[]) => ({ type: "FeatureCollection" as const, features });
 
-function SatelliteGrid({ me, selected, marked, onSelect, label, following, onMoved, mapbox }: Props & { mapbox: typeof MapboxModule }) {
+function SatelliteGrid({ me, selected, marked, taken, minSpacingM, onSelect, label, following, onMoved, mapbox }: Props & { mapbox: typeof MapboxModule }) {
   const { MapView, Camera, ShapeSource, FillLayer, LineLayer, CircleLayer, StyleURL } = mapbox;
   const camera = useRef<MapboxModule.Camera>(null);
   const wasFollowing = useRef(false);
@@ -77,7 +81,15 @@ function SatelliteGrid({ me, selected, marked, onSelect, label, following, onMov
 
   const cells = useMemo(() => cellsAround(cellAt(anchor.lat, anchor.lng), RINGS), [anchor]);
   const gridShape = useMemo(() => collection(cells.map((c) => polygon(c.cell, c.corners))), [cells]);
-  const markedShape = useMemo(() => collection(cells.filter((c) => marked.has(c.cell)).map((c) => polygon(c.cell, c.corners))), [cells, marked]);
+  const states = useMemo(() => cellStates(cells.map((c) => c.cell), marked, taken, minSpacingM), [cells, marked, taken, minSpacingM]);
+  const shapeOf = useCallback(
+    (state: "mine" | "taken" | "tooClose" | "next") => collection(cells.filter((c) => states.get(c.cell) === state).map((c) => polygon(c.cell, c.corners))),
+    [cells, states],
+  );
+  const markedShape = useMemo(() => shapeOf("mine"), [shapeOf]);
+  const takenShape = useMemo(() => shapeOf("taken"), [shapeOf]);
+  const closeShape = useMemo(() => shapeOf("tooClose"), [shapeOf]);
+  const nextShape = useMemo(() => shapeOf("next"), [shapeOf]);
   const selectedShape = useMemo(() => {
     const own = cellsAround(selected, 0)[0];
     return collection(own ? [polygon(own.cell, own.corners)] : []);
@@ -123,6 +135,17 @@ function SatelliteGrid({ me, selected, marked, onSelect, label, following, onMov
         <ShapeSource id="geode-grid" shape={gridShape}>
           <LineLayer id="geode-grid-lines" minZoomLevel={17.5} style={{ lineColor: LINE, lineOpacity: 0.6, lineWidth: 1 }} />
         </ShapeSource>
+        <ShapeSource id="geode-close" shape={closeShape}>
+          <FillLayer id="geode-close-fill" minZoomLevel={17.5} style={{ fillColor: BLOCKED, fillOpacity: 0.28 }} />
+        </ShapeSource>
+        <ShapeSource id="geode-next" shape={nextShape}>
+          <FillLayer id="geode-next-fill" minZoomLevel={17.5} style={{ fillColor: MARK, fillOpacity: 0.22 }} />
+          <LineLayer id="geode-next-edge" minZoomLevel={17.5} style={{ lineColor: MARK, lineWidth: 2.5, lineDasharray: [2, 1.5] }} />
+        </ShapeSource>
+        <ShapeSource id="geode-taken" shape={takenShape}>
+          <FillLayer id="geode-taken-fill" minZoomLevel={17.5} style={{ fillColor: BLOCKED, fillOpacity: 0.75 }} />
+          <LineLayer id="geode-taken-edge" minZoomLevel={17.5} style={{ lineColor: LINE, lineWidth: 2 }} />
+        </ShapeSource>
         <ShapeSource id="geode-marked" shape={markedShape}>
           <FillLayer id="geode-marked-fill" minZoomLevel={17.5} style={{ fillColor: MARK, fillOpacity: 0.6 }} />
           <LineLayer id="geode-marked-edge" minZoomLevel={17.5} style={{ lineColor: LINE, lineWidth: 2 }} />
@@ -142,7 +165,7 @@ function SatelliteGrid({ me, selected, marked, onSelect, label, following, onMov
       {/* Until the satellite picture is there (or when there is none for this place and no internet), the plain grid keeps working. */}
       {ready ? null : (
         <View style={StyleSheet.absoluteFill} className="bg-background">
-          <HexGrid me={me} selected={selected} marked={marked} onSelect={onSelect} label={label} />
+          <HexGrid me={me} selected={selected} marked={marked} taken={taken} minSpacingM={minSpacingM} onSelect={onSelect} label={label} />
         </View>
       )}
     </View>

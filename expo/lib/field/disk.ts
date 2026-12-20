@@ -1,6 +1,6 @@
 import * as FS from "expo-file-system/legacy";
 
-import type { FieldRecord } from "./types";
+import type { FieldRecord, SharedGrid } from "./types";
 
 // Everything lives in the app's document folder: the system never clears it, and it survives restarts and updates.
 const ROOT = `${FS.documentDirectory}bst-field/`;
@@ -74,4 +74,30 @@ export async function removeRecord(rec: FieldRecord): Promise<void> {
   await FS.deleteAsync(`${RECORDS}${rec.id}.json`, { idempotent: true });
   await FS.deleteAsync(`${RECORDS}${rec.id}.json.tmp`, { idempotent: true });
   if (rec.mediaName) await FS.deleteAsync(MEDIA + rec.mediaName, { idempotent: true });
+}
+
+const GRID = `${ROOT}shared-grid.json`;
+
+/** The list of cells other farmers registered, as last downloaded. Null until the first download. */
+export async function loadGrid(): Promise<SharedGrid | null> {
+  await ensure();
+  for (const uri of [GRID, `${GRID}.tmp`]) {
+    try {
+      const parsed = JSON.parse(await FS.readAsStringAsync(uri));
+      if (parsed && Array.isArray(parsed.cells)) return parsed as SharedGrid;
+    } catch {
+      // Try the next copy.
+    }
+  }
+  return null;
+}
+
+export async function saveGrid(grid: SharedGrid): Promise<void> {
+  await ensure();
+  const tmp = `${GRID}.tmp`;
+  const body = JSON.stringify(grid);
+  await FS.writeAsStringAsync(tmp, body);
+  if ((await FS.readAsStringAsync(tmp)).length !== body.length) throw new Error("grid_not_written");
+  await FS.deleteAsync(GRID, { idempotent: true });
+  await FS.moveAsync({ from: tmp, to: GRID });
 }

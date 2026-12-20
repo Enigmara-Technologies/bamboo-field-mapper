@@ -19,7 +19,21 @@ export interface FieldRecord {
   /** File name inside the app's own media folder; the folder path is resolved at read time. */
   mediaName?: string;
   mime?: string;
-  sync: "waiting" | "sent";
+  /** "rejected": the server answered that this spot cannot be registered. The record stays on the phone. */
+  sync: "waiting" | "sent" | "rejected";
+  rejectReason?: RejectReason;
   sentAt?: number;
   attempts: number;
+}
+
+export type RejectReason = "cell_taken" | "too_close";
+
+/** The shared list of registered bamboo cells and the planting distance, as last received from the server. */
+export interface SharedGrid {
+  /** Every cell any farmer has registered a bamboo spot in. */
+  cells: string[];
+  /** The server's bookmark: sent back so only changes are downloaded next time. */
+  cursor: string | null;
+  minSpacingM: number;
+  updatedAt: number | null;
 }

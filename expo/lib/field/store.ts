@@ -1,9 +1,9 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useSyncExternalStore } from "react";
 
-import { keepMedia, loadAll, removeRecord, saveRecord } from "./disk";
-import { GEODE_RES, newId } from "./rules";
-import type { FieldRecord, RecordKind } from "./types";
+import { keepMedia, loadAll, loadGrid, removeRecord, saveGrid, saveRecord } from "./disk";
+import { DEFAULT_MIN_SPACING_M, GEODE_RES, mergeGrid, newId, validSpacing, type GridUpdate } from "./rules";
+import type { FieldRecord, RecordKind, SharedGrid } from "./types";
 
 export type Language = "en" | "fil";
 export interface Settings {
@@ -15,10 +15,22 @@ interface State {
   ready: boolean;
   records: FieldRecord[];
   settings: Settings;
+  /** Cells registered by any farmer, as last downloaded. Kept on the phone so blocking works with no internet. */
+  taken: Set<string>;
+  minSpacingM: number;
+  gridUpdatedAt: number | null;
 }
 
 const SETTINGS_KEY = "bst-field/settings";
-let state: State = { ready: false, records: [], settings: { farmerId: "", language: "en" } };
+let grid: SharedGrid = { cells: [], cursor: null, minSpacingM: DEFAULT_MIN_SPACING_M, updatedAt: null };
+let state: State = {
+  ready: false,
+  records: [],
+  settings: { farmerId: "", language: "en" },
+  taken: new Set(),
+  minSpacingM: DEFAULT_MIN_SPACING_M,
+  gridUpdatedAt: null,
+};
 const listeners = new Set<() => void>();
 
 function set(next: Partial<State>) {
@@ -51,7 +63,20 @@ export function initStore(): Promise<void> {
     }
     const records = await loadAll();
     records.sort((a, b) => b.createdAt - a.createdAt);
-    set({ ready: true, records, settings });
+    try {
+      const saved = await loadGrid();
+      if (saved) {
+        grid = {
+          cells: saved.cells.filter((c) => typeof c === "string"),
+          cursor: typeof saved.cursor === "string" ? saved.cursor : null,
+          minSpacingM: validSpacing(saved.minSpacingM) ? saved.minSpacingM : DEFAULT_MIN_SPACING_M,
+          updatedAt: typeof saved.updatedAt === "number" ? saved.updatedAt : null,
+        };
+      }
+    } catch {
+      // Without the list the phone still blocks the farmer's own cells and keeps the default distance.
+    }
+    set({ ready: true, records, settings, taken: new Set(grid.cells), minSpacingM: grid.minSpacingM, gridUpdatedAt: grid.updatedAt });
   })();
   return starting;
 }
@@ -60,6 +85,17 @@ export async function updateSettings(patch: Partial<Settings>) {
   const settings = { ...state.settings, ...patch };
   set({ settings });
   await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+}
+
+/** The server's bookmark for the shared list, sent back so only changes are downloaded. */
+export const gridCursor = () => grid.cursor;
+
+/** Fold a download of registered cells into the phone's list and keep it on the phone. */
+export async function applyGrid(update: GridUpdate) {
+  const next = mergeGrid(grid, update, Date.now());
+  await saveGrid(next);
+  grid = next;
+  set({ taken: new Set(next.cells), minSpacingM: next.minSpacingM, gridUpdatedAt: next.updatedAt });
 }
 
 export interface NewRecord {

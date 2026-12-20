@@ -94,8 +94,8 @@ export default function SavedScreen() {
               <Text className="text-[13px] text-muted-foreground">
                 {new Date(item.createdAt).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
               </Text>
-              <Text className={item.sync === "sent" ? "text-[13px] font-semibold text-primary" : "text-[13px] font-semibold text-foreground"}>
-                {item.sync === "sent" ? t("sent") : t("waiting")}
+              <Text className={item.sync === "sent" ? "text-[13px] font-semibold text-primary" : item.sync === "rejected" ? "text-[13px] font-semibold text-destructive" : "text-[13px] font-semibold text-foreground"}>
+                {item.sync === "sent" ? t("sent") : item.sync === "rejected" ? t(item.rejectReason === "too_close" ? "rejectedClose" : "rejectedTaken") : t("waiting")}
               </Text>
             </View>
             <Pressable accessibilityRole="button" accessibilityLabel={t("delete")} onPress={() => setTarget(item)} className="min-h-[48px] min-w-[48px] items-center justify-center rounded-control active:bg-secondary">
@@ -107,7 +107,7 @@ export default function SavedScreen() {
       <ConfirmDelete
         open={target != null}
         title={t("deleteAsk")}
-        unsent={target?.sync === "waiting"}
+        unsent={target != null && target.sync !== "sent"}
         onClose={() => setTarget(null)}
         onDelete={() => target && deleteRecords([target.id])}
       />

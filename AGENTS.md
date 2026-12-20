@@ -40,3 +40,7 @@ use the editor.
 - Offline maps are Mapbox offline packs managed in `expo/lib/field/offlineMaps.ts`; tiles are never downloaded outside the Mapbox SDK. Why: Mapbox's terms allow offline storage only through its SDK.
 - The Mapbox public token lives in `expo/lib/field/mapToken.ts`, copied from the root `.env`. Why: the phone bundle cannot read the web project's env.
 - The accuracy gate (`canRegister`, `MIN_ACCURACY_M` in `rules.ts`) is checked in every path that creates a record. Why: user requirement.
+- A bamboo spot passes `blockFor` (`expo/lib/field/h3.ts`, rule in `spotBlock`) before it is saved: the cell must not be registered by anyone, and no bamboo cell centre may be closer than the planting distance. Why: user requirement; distances are measured between cell centres, never counted in cells, because H3 cells are not evenly spaced.
+- The shared list of registered cells and the planting distance come from the server's `field-grid` function, are folded in with `mergeGrid` and kept on the phone (`loadGrid`/`saveGrid`). Why: blocking must work with no internet, and the distance is set by BST, not by the app.
+- A spot the server answers 409 for (`cell_taken`, `too_close`) becomes `sync: "rejected"` and stays on the phone. Why: two offline phones can register the same place; the server decides, and nothing is deleted without the farmer.
+- Android's satellite count is the local Expo module `expo/modules/bst-gnss` (Kotlin), reached through `native.ts`. Why: no maintained package exists; iPhones do not report satellites.

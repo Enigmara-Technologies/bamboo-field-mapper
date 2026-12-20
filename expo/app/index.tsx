@@ -8,9 +8,9 @@ import { FieldMap } from "@/components/field/FieldMap";
 import { Input } from "@/components/ui/Input";
 import { Text } from "@/components/ui/Text";
 import { useToast } from "@/components/ui/Toast";
-import { cellAt, cellCentre } from "@/lib/field/h3";
+import { blockFor, cellAt, cellCentre, cellStepM, nearestBambooM, ringsWithin } from "@/lib/field/h3";
 import { ImagePicker } from "@/lib/field/native";
-import { canRegister, gpsQuality, groupCell, MIN_ACCURACY_M, waitingToSend } from "@/lib/field/rules";
+import { canRegister, gpsQuality, groupCell, MIN_ACCURACY_M, myCells, waitingToSend } from "@/lib/field/rules";
 import { addRecord, useField, type NewRecord } from "@/lib/field/store";
 import { runSync } from "@/lib/field/sync";
 import type { RecordKind } from "@/lib/field/types";
@@ -26,8 +26,8 @@ export default function WalkScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const toast = useToast();
-  const { records } = useField();
-  const { gps, turnOn } = useGps();
+  const { records, taken, minSpacingM } = useField();
+  const { gps, turnOn, satellites } = useGps();
   const [chosen, setChosen] = useState<string | null>(null);
   const [moved, setMoved] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
@@ -37,13 +37,24 @@ export default function WalkScreen() {
   const fix = gps.status === "fix" ? gps.fix : null;
   const under = fix ? cellAt(fix.lat, fix.lng) : null;
   const cell = chosen ?? under;
-  const marked = useMemo(() => new Set(records.filter((r) => r.kind === "spot").map((r) => r.cell)), [records]);
+  const marked = useMemo(() => myCells(records), [records]);
   const waiting = waitingToSend(records).length;
   const quality = gpsQuality(fix?.accuracyM ?? null);
   const isMarked = cell ? marked.has(cell) : false;
   // The farmer's rule: nothing is registered unless the position is accurate to 8 m or better.
   const sure = canRegister(fix?.accuracyM ?? null);
   const tooWeak = t("gpsTooWeak").replace("{m}", String(MIN_ACCURACY_M));
+  // A bamboo may not go where anyone already registered one, nor closer to one than the planting distance.
+  const block = useMemo(() => (cell ? blockFor(cell, marked, taken, minSpacingM) : null), [cell, marked, taken, minSpacingM]);
+  const nearest = useMemo(
+    () => (cell ? nearestBambooM(cell, marked, taken, ringsWithin(cell, minSpacingM + cellStepM(cell) * 2)) : null),
+    [cell, marked, taken, minSpacingM],
+  );
+  const metres = (d: number) => (Math.floor(d * 10) / 10).toFixed(1);
+  const blockText =
+    block?.reason === "taken" ? t("takenByOther")
+    : block?.reason === "tooClose" ? t("tooClose").replace("{d}", metres(block.distanceM)).replace("{m}", String(minSpacingM))
+    : null;
 
   const save = async (kind: RecordKind, extra: Pick<NewRecord, "note" | "media"> = {}) => {
     if (!fix || !cell) {
@@ -53,6 +64,13 @@ export default function WalkScreen() {
     if (!canRegister(fix.accuracyM)) {
       toast.show({ message: tooWeak });
       return;
+    }
+    if (kind === "spot") {
+      const blocked = blockFor(cell, marked, taken, minSpacingM);
+      if (blocked) {
+        if (blockText) toast.show({ message: blockText });
+        return;
+      }
     }
     const centre = cellCentre(cell);
     setBusy(true);
@@ -119,6 +137,8 @@ export default function WalkScreen() {
             onMoved={() => setMoved(true)}
             selected={cell}
             marked={marked}
+            taken={taken}
+            minSpacingM={minSpacingM}
             label={t("walk")}
             onSelect={(next) => {
               tick();
@@ -166,6 +186,7 @@ export default function WalkScreen() {
                 <Text className="text-[15px] font-bold text-foreground">{gpsLabel}</Text>
                 <Text className="text-[13px] text-muted-foreground" style={{ fontVariant: ["tabular-nums"] }}>
                   ± {fix.accuracyM != null ? Math.round(fix.accuracyM) : "–"} m
+                  {satellites ? ` · ${t("satellites").replace("{n}", String(satellites.used))}` : ""}
                 </Text>
               </View>
             </View>
@@ -217,6 +238,17 @@ export default function WalkScreen() {
           </View>
         ) : null}
 
+        {blockText ? (
+          <View className="mt-item flex-row items-center gap-stack rounded-control bg-destructive/10 px-inset py-item">
+            <SymbolView {...symbolProps("xmark.circle.fill")} size={22} tintColor={c.destructive} />
+            <Text className="flex-1 text-[15px] font-semibold leading-[20px] text-destructive">{blockText}</Text>
+          </View>
+        ) : nearest != null && !isMarked ? (
+          <Text className="mt-stack text-[15px] font-semibold text-primary">
+            {t(nearest <= minSpacingM + cellStepM(cell as string) * 0.6 ? "goodDistance" : "nearestBamboo").replace("{d}", metres(nearest))}
+          </Text>
+        ) : null}
+
         {isMarked ? (
           <View className="mt-item min-h-[64px] flex-row items-center justify-center gap-stack rounded-control bg-primary/15">
             <SymbolView {...symbolProps("checkmark.circle.fill")} size={24} tintColor={c.primary} />
@@ -225,10 +257,10 @@ export default function WalkScreen() {
         ) : (
           <Pressable
             accessibilityRole="button"
-            accessibilityState={{ disabled: !sure || busy }}
+            accessibilityState={{ disabled: !sure || busy || block != null }}
             disabled={busy}
             onPress={() => save("spot")}
-            className={sure ? "mt-item min-h-[64px] flex-row items-center justify-center gap-stack rounded-control bg-primary px-4 active:opacity-80" : "mt-item min-h-[64px] flex-row items-center justify-center gap-stack rounded-control bg-primary px-4 opacity-40"}
+            className={sure && !block ? "mt-item min-h-[64px] flex-row items-center justify-center gap-stack rounded-control bg-primary px-4 active:opacity-80" : "mt-item min-h-[64px] flex-row items-center justify-center gap-stack rounded-control bg-primary px-4 opacity-40"}
           >
             <SymbolView {...symbolProps("leaf.fill")} size={22} tintColor={c.primaryForeground} />
             <Text className="text-[17px] font-bold text-primary-foreground">{t("markHere")}</Text>

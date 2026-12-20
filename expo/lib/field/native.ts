@@ -11,3 +11,6 @@ export const ImagePicker: typeof ImagePickerModule | null =
   Platform.OS === "web" || requireOptionalNativeModule("ExponentImagePicker") ? require("expo-image-picker") : null;
 
 export { Mapbox } from "./mapbox";
+
+// Android's satellite counter; reports nothing on iPhone and in the browser.
+export { satellitesAvailable, watchSatellites, type Satellites } from "../../modules/bst-gnss";

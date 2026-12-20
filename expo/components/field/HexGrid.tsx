@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View, type ViewInstance } from "react-native";
 import Svg, { Circle, G, Line, Polygon, Text as SvgText } from "react-native-svg";
 
-import { cellAt, cellCentre, cellsAround } from "@/lib/field/h3";
+import { cellAt, cellCentre, cellsAround, cellStates } from "@/lib/field/h3";
 import { latLngAt, metresFrom } from "@/lib/field/rules";
 import { useThemeColors } from "@/lib/theme";
 
@@ -13,12 +13,15 @@ interface Props {
   me: { lat: number; lng: number; accuracyM: number | null };
   selected: string;
   marked: Set<string>;
+  /** Cells registered by any farmer, and the distance bamboo must keep. */
+  taken: Set<string>;
+  minSpacingM: number;
   onSelect: (cell: string) => void;
   label: string;
 }
 
 /** The Geode planting grid drawn around the farmer, north up, with the farmer at the centre. No map or internet needed. */
-export function HexGrid({ me, selected, marked, onSelect, label }: Props) {
+export function HexGrid({ me, selected, marked, taken, minSpacingM, onSelect, label }: Props) {
   const c = useThemeColors();
   const [size, setSize] = useState({ width: 0, height: 0 });
   const box = useRef<ViewInstance>(null);
@@ -42,6 +45,11 @@ export function HexGrid({ me, selected, marked, onSelect, label }: Props) {
     return { origin, cells };
   }, [anchor, rings, scale]);
 
+  const states = useMemo(
+    () => (grid ? cellStates(grid.cells.map((g) => g.cell), marked, taken, minSpacingM) : new Map<string, never>()),
+    [grid, marked, taken, minSpacingM],
+  );
+
   const cx = size.width / 2;
   const cy = size.height / 2;
   const offset = grid ? metresFrom(grid.origin, me.lat, me.lng) : { east: 0, north: 0 };
@@ -57,13 +65,25 @@ export function HexGrid({ me, selected, marked, onSelect, label }: Props) {
       {grid ? (
         <Svg width={size.width} height={size.height}>
           <G transform={`translate(${tx.toFixed(1)}, ${ty.toFixed(1)})`}>
-            {grid.cells.map(({ cell, points }) =>
-              marked.has(cell) ? (
+            {grid.cells.map(({ cell, points }) => {
+              const state = states.get(cell);
+              // Own bamboo solid green, another farmer's solid red, cells too close to a bamboo faint red.
+              return state === "mine" ? (
                 <Polygon key={cell} points={points} fill={c.primary} stroke={c.background} strokeWidth={2} />
+              ) : state === "taken" ? (
+                <Polygon key={cell} points={points} fill={c.destructive} stroke={c.background} strokeWidth={2} />
+              ) : state === "tooClose" ? (
+                <Polygon key={cell} points={points} fill={c.destructive} fillOpacity={0.16} stroke={c.foreground} strokeOpacity={0.34} strokeWidth={1} />
               ) : (
                 <Polygon key={cell} points={points} fill="none" stroke={c.foreground} strokeOpacity={0.34} strokeWidth={1} />
-              ),
-            )}
+              );
+            })}
+            {/* The cells at the right distance for the next bamboo. */}
+            {grid.cells
+              .filter(({ cell }) => states.get(cell) === "next")
+              .map(({ cell, points }) => (
+                <Polygon key={`next-${cell}`} points={points} fill={c.primary} fillOpacity={0.14} stroke={c.primary} strokeWidth={2} strokeDasharray="5 4" />
+              ))}
             {grid.cells
               .filter(({ cell }) => cell === selected)
               .map(({ cell, points }) => (

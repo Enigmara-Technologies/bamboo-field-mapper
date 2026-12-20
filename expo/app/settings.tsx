@@ -23,7 +23,7 @@ export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const toast = useToast();
   const router = useRouter();
-  const { records, settings } = useField();
+  const { records, settings, taken, minSpacingM, gridUpdatedAt } = useField();
   const { phase } = useSync();
   const [clearing, setClearing] = useState(false);
   const sent = sentRecords(records);
@@ -80,6 +80,14 @@ export default function SettingsScreen() {
           <Text className="flex-1 text-[17px] text-foreground">{t("offlineMap")}</Text>
           <SymbolView {...symbolProps("chevron.right")} size={18} tintColor={c.mutedForeground} />
         </Pressable>
+
+        <Text className="mb-item mt-group text-[15px] font-semibold text-muted-foreground">{t("sharedGrid")}</Text>
+        <Text className="text-[17px] font-semibold text-foreground">{t("plantingDistance").replace("{m}", String(minSpacingM))}</Text>
+        <Text className="mt-stack text-[15px] leading-[21px] text-muted-foreground">
+          {gridUpdatedAt
+            ? `${t("sharedGridCount").replace("{n}", String(taken.size))}. ${t("sharedGridUpdated").replace("{t}", new Date(gridUpdatedAt).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}`
+            : t("sharedGridNever")}
+        </Text>
 
         <Text className="mb-item mt-group text-[15px] font-semibold text-muted-foreground">{t("sending_section")}</Text>
         <Text className="text-[17px] font-semibold text-foreground">{waiting ? `${waiting} ${t("waiting").toLowerCase()}` : t("allSent")}</Text>

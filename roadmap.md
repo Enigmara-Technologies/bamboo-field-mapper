@@ -8,3 +8,9 @@
 - [ ] Check on a real iPhone and Android phone: GPS precision, camera, files surviving restart, h3 grid (waits on: device install)
 - [ ] Custom app icon (waits on: BST logo from the user)
 - [ ] Filipino wording reviewed by a native speaker
+- [x] Cells registered by other farmers are blocked; list downloaded and kept on the phone
+- [x] Planting distance (5.5 m default, taken from the server when it sends one) enforced between cell centres
+- [x] Satellite count on Android (local module `bst-gnss`)
+- [ ] Server side of the shared list: `field-grid` function and 409 answers in `field-intake` (waits on: user pasting the updated request from Files into the "Bamboo Synergy Technologies" project)
+- [ ] First Android build with the satellite counter: not compiled yet (waits on: Android build/install)
+- [ ] Resolution 14 or 15 for bamboo points (waits on: user's answer)

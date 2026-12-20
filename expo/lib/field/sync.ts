@@ -2,13 +2,14 @@ import { useSyncExternalStore } from "react";
 import { AppState, Platform } from "react-native";
 
 import { mediaUri } from "./disk";
-import { waitingToSend } from "./rules";
-import { getState, patchRecord } from "./store";
-import type { FieldRecord } from "./types";
+import { rejectReason, waitingToSend, type GridUpdate } from "./rules";
+import { applyGrid, getState, gridCursor, patchRecord } from "./store";
+import type { FieldRecord, RejectReason } from "./types";
 
 // The Bamboo Synergy Technologies server. The key is the public one that ships in that project's web pages.
 const SERVER = "https://c--3ea619f9-8fa1-4221-9195-0134bbbfee6c-prod.lovable.cloud";
 const INTAKE_URL = `${SERVER}/functions/v1/field-intake`;
+const GRID_URL = `${SERVER}/functions/v1/field-grid`;
 const PUBLIC_KEY = "sb_publishable_FhZNAz8f91XWWlf0FGxmvg_OqhBFaiy";
 
 export type SyncPhase = "idle" | "sending" | "offline" | "serverNotReady" | "needsFarmerId" | "refused";
@@ -33,7 +34,7 @@ export function useSync(): SyncState {
   return useSyncExternalStore(subscribe, () => sync, () => sync);
 }
 
-type Outcome = "sent" | "offline" | "serverNotReady" | "refused";
+type Outcome = "sent" | "offline" | "serverNotReady" | "refused" | { rejected: RejectReason };
 
 async function upload(rec: FieldRecord, farmerId: string): Promise<Outcome> {
   const { mediaName, sync: _sync, sentAt: _sentAt, attempts: _attempts, ...payload } = rec;
@@ -53,9 +54,14 @@ async function upload(rec: FieldRecord, farmerId: string): Promise<Outcome> {
   try {
     const res = await fetch(INTAKE_URL, { method: "POST", headers: { apikey: PUBLIC_KEY }, body: form, signal: abort.signal });
     if (res.status === 404) return "serverNotReady";
+    const body = (await res.json().catch(() => null)) as { ok?: boolean; id?: string; reason?: unknown } | null;
+    if (res.status === 409) {
+      // Another farmer's bamboo got there first. Only a clear answer about this exact record counts.
+      const reason = rejectReason(body?.reason);
+      return rec.kind === "spot" && reason && body?.id === rec.id ? { rejected: reason } : "refused";
+    }
     if (!res.ok) return "refused";
     // Only the server's own confirmation of this exact record counts as sent.
-    const body = (await res.json().catch(() => null)) as { ok?: boolean; id?: string } | null;
     return body?.ok === true && body.id === rec.id ? "sent" : "refused";
   } catch {
     return "offline";
@@ -64,29 +70,71 @@ async function upload(rec: FieldRecord, farmerId: string): Promise<Outcome> {
   }
 }
 
+/**
+ * Download the cells other farmers registered and the planting distance, a page at a time.
+ * Needs no Farmer ID and changes nothing the farmer recorded.
+ */
+async function pullGrid(farmerId: string): Promise<"ok" | "offline" | "serverNotReady" | "refused"> {
+  for (let page = 0; page < 200; page++) {
+    const cursor = gridCursor();
+    const query = [cursor ? `since=${encodeURIComponent(cursor)}` : "", farmerId ? `farmerId=${encodeURIComponent(farmerId)}` : ""].filter(Boolean).join("&");
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), 30000);
+    try {
+      const res = await fetch(query ? `${GRID_URL}?${query}` : GRID_URL, { headers: { apikey: PUBLIC_KEY }, signal: abort.signal });
+      if (res.status === 404) return "serverNotReady";
+      if (!res.ok) return "refused";
+      const body = (await res.json().catch(() => null)) as (GridUpdate & { ok?: unknown; more?: unknown }) | null;
+      if (body?.ok !== true) return "refused";
+      await applyGrid(body);
+      // Stop unless the server says there is more and moved its bookmark on.
+      if (body.more !== true || gridCursor() === cursor) return "ok";
+    } catch {
+      return "offline";
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return "ok";
+}
+
 let running = false;
 /** Upload what is waiting, oldest first. A record is marked sent only after the server confirms it; nothing is ever removed here. */
 export async function runSync(): Promise<void> {
   const { ready, records, settings } = getState();
   if (running || !ready) return;
   const waiting = waitingToSend(records);
-  if (!waiting.length) {
-    set({ phase: "idle" });
-    return;
-  }
-  if (!settings.farmerId.trim()) {
-    set({ phase: "needsFarmerId" });
-    return;
-  }
+  const farmerId = settings.farmerId.trim();
   running = true;
-  set({ phase: "sending" });
   let end: SyncPhase = "idle";
   try {
+    // First what others registered, so the phone blocks those cells as early as it can.
+    const pulled = await pullGrid(farmerId);
+    if (!waiting.length) {
+      end = pulled === "offline" ? "offline" : "idle";
+      return;
+    }
+    if (!farmerId) {
+      end = "needsFarmerId";
+      return;
+    }
+    if (pulled === "offline") {
+      end = "offline";
+      return;
+    }
+    set({ phase: "sending" });
+    let sentSpot = false;
     for (const rec of waiting) {
-      const outcome = await upload(rec, settings.farmerId.trim());
+      const outcome = await upload(rec, farmerId);
+      if (typeof outcome === "object") {
+        await patchRecord(rec.id, { sync: "rejected", rejectReason: outcome.rejected, attempts: rec.attempts + 1 });
+        sentSpot = true;
+        continue;
+      }
       if (outcome === "sent") {
         await patchRecord(rec.id, { sync: "sent", sentAt: Date.now() });
         set({ lastSuccess: Date.now() });
+        if (rec.kind === "spot") sentSpot = true;
         continue;
       }
       if (outcome === "refused") {
@@ -97,6 +145,8 @@ export async function runSync(): Promise<void> {
       end = outcome;
       break;
     }
+    // Pick up at once whatever the server now holds, including the spots it just turned down.
+    if (sentSpot) await pullGrid(farmerId);
   } finally {
     running = false;
     set({ phase: end });

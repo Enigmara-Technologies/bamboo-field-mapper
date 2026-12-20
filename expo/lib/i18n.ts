@@ -86,6 +86,18 @@ const en = {
   deleteMapAsk: "Delete this map from the phone?",
   deleteMapSure: "The map will be removed from this phone. You can save it again when you have internet.",
   myPosition: "My position",
+  satellites: "{n} satellites",
+  takenByOther: "Another farmer has already registered this spot. Choose a different one.",
+  tooClose: "Too close: {d} m from the nearest bamboo. Keep at least {m} m between bamboo.",
+  nearestBamboo: "Nearest bamboo: {d} m",
+  goodDistance: "Right distance: {d} m from the nearest bamboo",
+  rejectedTaken: "Not accepted: another farmer registered this spot first",
+  rejectedClose: "Not accepted: too close to another farmer's bamboo",
+  sharedGrid: "Spots of all farmers",
+  sharedGridCount: "{n} registered spots on this phone",
+  sharedGridUpdated: "Updated {t}",
+  sharedGridNever: "Not downloaded yet. It updates by itself when the phone has internet.",
+  plantingDistance: "Planting distance: at least {m} m",
 };
 
 type Key = keyof typeof en;
@@ -170,6 +182,18 @@ const fil: Record<Key, string> = {
   deleteMapAsk: "Burahin ang mapang ito sa telepono?",
   deleteMapSure: "Aalisin ang mapa sa teleponong ito. Maaari mo itong i-save muli kapag may internet ka.",
   myPosition: "Aking puwesto",
+  satellites: "{n} satellite",
+  takenByOther: "Nairehistro na ng ibang magsasaka ang puwestong ito. Pumili ng iba.",
+  tooClose: "Masyadong malapit: {d} m mula sa pinakamalapit na kawayan. Panatilihin ang hindi bababa sa {m} m sa pagitan ng mga kawayan.",
+  nearestBamboo: "Pinakamalapit na kawayan: {d} m",
+  goodDistance: "Tamang layo: {d} m mula sa pinakamalapit na kawayan",
+  rejectedTaken: "Hindi tinanggap: naunang nairehistro ng ibang magsasaka ang puwestong ito",
+  rejectedClose: "Hindi tinanggap: masyadong malapit sa kawayan ng ibang magsasaka",
+  sharedGrid: "Mga puwesto ng lahat ng magsasaka",
+  sharedGridCount: "{n} nakarehistrong puwesto sa teleponong ito",
+  sharedGridUpdated: "Na-update {t}",
+  sharedGridNever: "Hindi pa nada-download. Kusa itong nag-a-update kapag may internet ang telepono.",
+  plantingDistance: "Layo ng pagtatanim: hindi bababa sa {m} m",
 };
 
 const text: Record<Language, Record<Key, string>> = { en, fil };
