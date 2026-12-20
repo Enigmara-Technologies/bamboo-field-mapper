@@ -6,7 +6,7 @@
 - [x] Language switcher: English and Filipino, more can be added in expo/lib/i18n.ts
 - [ ] Receiving point `field-intake` in the "Bamboo Synergy Technologies" project (waits on: user pasting the request from Files into that project; it cannot be changed from here)
 - [ ] Check on a real iPhone and Android phone: GPS precision, camera, files surviving restart, h3 grid (waits on: device install)
-- [ ] Custom app icon (waits on: BST logo from the user)
+- [x] Custom app icon and startup screen with sign-in
 - [ ] Filipino wording reviewed by a native speaker
 - [x] Cells registered by other farmers are blocked; list downloaded and kept on the phone
 - [x] Planting distance (5.5 m default, taken from the server when it sends one) enforced between cell centres
@@ -19,3 +19,7 @@
 - [x] Earnings display at the bottom of the walk screen with details and disclaimer
 - [ ] Server side of farmers, payment rate and spot approval (waits on: user pasting the updated request from Files into the "Bamboo Synergy Technologies" project)
 - [ ] Top bar checked on a real Android phone (waits on: Android build/install)
+- [x] Sign-in with BST's 8-character user ID; name sent with records
+- [x] Alert when internet is back, sending on the farmer's tap, progress display
+- [ ] New icon, launch picture and alert sound checked on a real phone (waits on: iPhone/Android build and install)
+- [ ] Short IDs, registered-cells table with history, and both receiving points in the back office (waits on: user pasting the updated request from Files into the "Bamboo Synergy Technologies" project)
