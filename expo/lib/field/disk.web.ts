@@ -1,0 +1,47 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
+import type { FieldRecord } from "./types";
+
+// Browser build only: records sit in browser storage, and a photo keeps the address the browser gave it.
+const KEY = "bst-field/records";
+const MEDIA_KEY = "bst-field/media";
+
+async function read<T>(key: string): Promise<Record<string, T>> {
+  try {
+    return JSON.parse((await AsyncStorage.getItem(key)) ?? "{}");
+  } catch {
+    return {};
+  }
+}
+
+let media: Record<string, string> = {};
+
+export async function loadAll(): Promise<FieldRecord[]> {
+  media = await read<string>(MEDIA_KEY);
+  return Object.values(await read<FieldRecord>(KEY));
+}
+
+export async function saveRecord(rec: FieldRecord): Promise<void> {
+  const all = await read<FieldRecord>(KEY);
+  all[rec.id] = rec;
+  await AsyncStorage.setItem(KEY, JSON.stringify(all));
+}
+
+export async function keepMedia(sourceUri: string, name: string): Promise<void> {
+  media[name] = sourceUri;
+  await AsyncStorage.setItem(MEDIA_KEY, JSON.stringify(media));
+}
+
+export function mediaUri(name: string): string {
+  return media[name] ?? "";
+}
+
+export async function removeRecord(rec: FieldRecord): Promise<void> {
+  const all = await read<FieldRecord>(KEY);
+  delete all[rec.id];
+  await AsyncStorage.setItem(KEY, JSON.stringify(all));
+  if (rec.mediaName) {
+    delete media[rec.mediaName];
+    await AsyncStorage.setItem(MEDIA_KEY, JSON.stringify(media));
+  }
+}

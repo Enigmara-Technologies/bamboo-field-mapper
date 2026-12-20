@@ -28,3 +28,11 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## BST Field phone app (expo/)
+- Records are one JSON file each in the app's document folder (`expo/lib/field/disk.ts`, temp-write then rename); media is copied there and verified before a record is created. Why: nothing may be lost on power cut, restart or update. The browser build uses `disk.web.ts`.
+- Sync (`expo/lib/field/sync.ts`) posts one record per request to the `field-intake` function of the separate "Bamboo Synergy Technologies" project and marks a record sent only when the server echoes its id. Sync never deletes anything. Why: the phone is the source of truth until the server confirms.
+- Every delete goes through `ConfirmDelete` (two confirmations, rule in `deleteFlow`). Why: user requirement.
+- Grid and business rules are pure functions in `expo/lib/field/rules.ts` and `h3.ts`, tested with `bun test` from `expo/`. The grid is drawn in SVG from h3-js with no map tiles. Why: must work with no internet.
+- All app text goes through `expo/lib/i18n.ts`. Why: more languages will be added.
+- New native modules are loaded through `expo/lib/field/native.ts`. Why: a missing module must show a message, not close the app.

@@ -1,13 +1,17 @@
 {
   "expo": {
-    "name": "Untitled",
+    "name": "BST Field",
     "slug": "pacb44ef1b9eb4e74aec29144de6cf9b2",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "scheme": "pacb44ef1b9eb4e74aec29144de6cf9b2",
-    "platforms": ["ios", "android", "web"],
+    "platforms": [
+      "ios",
+      "android",
+      "web"
+    ],
     "ios": {
       "supportsTablet": false,
       "requireFullScreen": true,
@@ -24,7 +28,21 @@
       "expo-status-bar",
       "expo-web-browser",
       "expo-image",
-      "expo-font"
+      "expo-font",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "BST Field uses your position to show the planting grid under your feet and to save the exact spot of each bamboo location, photo and video."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "BST Field uses the camera so you can take photos and videos of your land for your planting record.",
+          "microphonePermission": "BST Field records sound when you film a video of your land.",
+          "photosPermission": false
+        }
+      ]
     ],
     "android": {
       "package": "app.pacb44ef1b9eb4e74aec29144de6cf9b2"

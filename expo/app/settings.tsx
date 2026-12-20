@@ -1,0 +1,101 @@
+import { Stack } from "expo-router";
+import { SymbolView } from "expo-symbols";
+import { useState } from "react";
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { ConfirmDelete } from "@/components/field/ConfirmDelete";
+import { Input } from "@/components/ui/Input";
+import { Text } from "@/components/ui/Text";
+import { useToast } from "@/components/ui/Toast";
+import { sentRecords, waitingToSend } from "@/lib/field/rules";
+import { deleteRecords, updateSettings, useField } from "@/lib/field/store";
+import { runSync, useSync } from "@/lib/field/sync";
+import { languages, useT } from "@/lib/i18n";
+import { symbolProps } from "@/lib/symbols";
+import { useThemeColors } from "@/lib/theme";
+
+import { SyncLine } from "./saved";
+
+export default function SettingsScreen() {
+  const t = useT();
+  const c = useThemeColors();
+  const insets = useSafeAreaInsets();
+  const toast = useToast();
+  const { records, settings } = useField();
+  const { phase } = useSync();
+  const [clearing, setClearing] = useState(false);
+  const sent = sentRecords(records);
+  const waiting = waitingToSend(records).length;
+
+  return (
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+      <Stack.Screen options={{ title: t("settings") }} />
+      <ScrollView
+        className="flex-1 bg-background"
+        contentInsetAdjustmentBehavior="automatic"
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: insets.bottom + 32 }}
+      >
+        <Text className="mb-item text-[15px] font-semibold text-muted-foreground">{t("language")}</Text>
+        <View className="overflow-hidden rounded-card bg-card">
+          {languages.map((l, i) => {
+            const on = settings.language === l.code;
+            return (
+              <View key={l.code}>
+                {i ? <View className="ml-inset h-hairline bg-border" /> : null}
+                <Pressable
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: on }}
+                  onPress={() => updateSettings({ language: l.code })}
+                  className="min-h-[56px] flex-row items-center justify-between px-inset active:bg-secondary"
+                >
+                  <Text className={on ? "text-[17px] font-bold text-foreground" : "text-[17px] text-foreground"}>{l.name}</Text>
+                  {on ? <SymbolView {...symbolProps("checkmark")} size={22} tintColor={c.primary} /> : null}
+                </Pressable>
+              </View>
+            );
+          })}
+        </View>
+
+        <Text className="mb-item mt-group text-[15px] font-semibold text-muted-foreground">{t("farmerId")}</Text>
+        <Input
+          value={settings.farmerId}
+          onChangeText={(v) => updateSettings({ farmerId: v.toUpperCase() })}
+          onEndEditing={() => runSync()}
+          placeholder={t("farmerIdPlaceholder")}
+          autoCapitalize="characters"
+          autoCorrect={false}
+          className="min-h-[56px] text-[17px]"
+        />
+        <Text className="mt-stack text-[15px] text-muted-foreground">{t("farmerIdHint")}</Text>
+
+        <Text className="mb-item mt-group text-[15px] font-semibold text-muted-foreground">{t("sending_section")}</Text>
+        <Text className="text-[17px] font-semibold text-foreground">{waiting ? `${waiting} ${t("waiting").toLowerCase()}` : t("allSent")}</Text>
+        <SyncLine />
+        {waiting ? (
+          <Pressable accessibilityRole="button" disabled={phase === "sending"} onPress={() => runSync()} className="mt-item min-h-[56px] items-center justify-center rounded-control bg-primary px-4 active:opacity-80">
+            <Text className="text-[17px] font-bold text-primary-foreground">{phase === "sending" ? t("sending") : t("sendNow")}</Text>
+          </Pressable>
+        ) : null}
+
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => (sent.length ? setClearing(true) : toast.show({ message: t("removeSentNone") }))}
+          className="mt-pause min-h-[56px] items-center justify-center rounded-control bg-secondary px-4 active:opacity-70"
+        >
+          <Text className="text-center text-[17px] font-semibold text-destructive">{t("removeSent")}</Text>
+        </Pressable>
+
+        <Text className="mt-pause text-center text-[13px] font-bold tracking-[2px] text-muted-foreground">BAMBOO SYNERGY TECHNOLOGY</Text>
+      </ScrollView>
+      <ConfirmDelete
+        open={clearing}
+        title={t("removeSentAsk")}
+        unsent={false}
+        onClose={() => setClearing(false)}
+        onDelete={() => deleteRecords(sent.map((r) => r.id))}
+      />
+    </KeyboardAvoidingView>
+  );
+}

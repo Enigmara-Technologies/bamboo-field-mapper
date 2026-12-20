@@ -5,7 +5,7 @@ import Constants from "expo-constants";
 import { Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { colorScheme } from "nativewind";
-import { useLayoutEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -19,6 +19,9 @@ import { ExpandHost } from "../components/ui/ExpandCard";
 import { ReduceMotionSync, useEntranceReady } from "../lib/motion";
 import { navigationThemes, useAppColorScheme } from "../lib/theme";
 import { ToastHost } from "../components/ui/Toast";
+import { initStore } from "../lib/field/store";
+import { startAutoSync } from "../lib/field/sync";
+import { palette } from "../lib/theme";
 
 // Only Quick view has a document; the phone's type check has no DOM types.
 declare const document: {
@@ -70,6 +73,11 @@ export default function RootLayout() {
     document.documentElement.classList.toggle("dark", scheme === "dark");
   }, [scheme]);
 
+  useEffect(() => {
+    // Read what is saved on the phone, then start sending whatever is still waiting.
+    initStore().then(startAutoSync);
+  }, []);
+
   // A few milliseconds on Android and web, while storage answers which screens have had their entrance.
   if (!entranceReady) return null;
 
@@ -90,8 +98,16 @@ export default function RootLayout() {
                     screenOptions={{
                       headerShown: false,
                       ...platformStackOptions,
+                      headerShadowVisible: false,
+                      headerBackButtonDisplayMode: "minimal",
+                      headerStyle: Platform.OS === "web" ? { backgroundColor: palette[scheme].background } : undefined,
+                      contentStyle: { backgroundColor: palette[scheme].background },
                     }}
-                  />
+                  >
+                    <Stack.Screen name="index" />
+                    <Stack.Screen name="saved" options={{ headerShown: true }} />
+                    <Stack.Screen name="settings" options={{ headerShown: true }} />
+                  </Stack>
                 </ExpandHost>
                 <ToastHost />
               </ThemeProvider>

@@ -1,0 +1,116 @@
+import { Image } from "expo-image";
+import { Stack, useRouter } from "expo-router";
+import { SymbolView } from "expo-symbols";
+import { useState } from "react";
+import { FlatList, Platform, Pressable, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { ConfirmDelete } from "@/components/field/ConfirmDelete";
+import { Text } from "@/components/ui/Text";
+import { mediaUri } from "@/lib/field/disk";
+import { groupCell, waitingToSend } from "@/lib/field/rules";
+import { deleteRecords, useField } from "@/lib/field/store";
+import { runSync, useSync } from "@/lib/field/sync";
+import type { FieldRecord } from "@/lib/field/types";
+import { useT } from "@/lib/i18n";
+import { symbolProps } from "@/lib/symbols";
+import { useThemeColors } from "@/lib/theme";
+
+const icons = { spot: "leaf.fill", photo: "camera.fill", video: "video.fill", note: "square.and.pencil" } as const;
+
+export function SyncLine() {
+  const t = useT();
+  const { phase } = useSync();
+  const message =
+    phase === "sending" ? t("sending")
+    : phase === "offline" ? t("offline")
+    : phase === "serverNotReady" ? t("serverNotReady")
+    : phase === "needsFarmerId" ? t("needsFarmerId")
+    : phase === "refused" ? t("refused")
+    : null;
+  return message ? <Text className="mt-stack text-[15px] leading-[21px] text-muted-foreground">{message}</Text> : null;
+}
+
+export default function SavedScreen() {
+  const t = useT();
+  const c = useThemeColors();
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const { records } = useField();
+  const { phase } = useSync();
+  const [target, setTarget] = useState<FieldRecord | null>(null);
+  const waiting = waitingToSend(records).length;
+
+  return (
+    <View className="flex-1 bg-background">
+      <Stack.Screen options={{ title: t("saved") }} />
+      <FlatList
+        data={records}
+        keyExtractor={(r) => r.id}
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: insets.bottom + 32, flexGrow: 1 }}
+        ListHeaderComponent={
+          records.length ? (
+            <View className="pb-inset">
+              <View className="flex-row items-baseline gap-stack">
+                <Text className="text-[34px] font-bold leading-[41px] text-foreground" style={{ fontVariant: ["tabular-nums"] }}>{waiting}</Text>
+                <Text className="flex-1 text-[17px] font-semibold text-foreground">{waiting ? t("waiting").toLowerCase() : t("allSent").toLowerCase()}</Text>
+              </View>
+              <Text className="text-[15px] text-muted-foreground">{records.length} {t("onThisPhone")}</Text>
+              <SyncLine />
+              {waiting ? (
+                <Pressable accessibilityRole="button" disabled={phase === "sending"} onPress={() => runSync()} className="mt-item min-h-[56px] flex-row items-center justify-center gap-stack rounded-control bg-primary px-4 active:opacity-80">
+                  <SymbolView {...symbolProps("icloud.and.arrow.up")} size={22} tintColor={c.primaryForeground} />
+                  <Text className="text-[17px] font-bold text-primary-foreground">{phase === "sending" ? t("sending") : t("sendNow")}</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : undefined
+        }
+        ItemSeparatorComponent={() => <View className="ml-[68px] h-hairline bg-border" />}
+        ListEmptyComponent={
+          <View className="flex-1 justify-center">
+            <Text className="text-[22px] font-bold text-foreground">{t("nothingYet")}</Text>
+            <Text className="mt-stack text-[17px] leading-[24px] text-muted-foreground">{t("nothingYetBody")}</Text>
+            <Pressable accessibilityRole="button" onPress={() => router.back()} className="mt-group min-h-[56px] items-center justify-center rounded-control bg-primary px-4 active:opacity-80">
+              <Text className="text-[17px] font-bold text-primary-foreground">{t("startWalking")}</Text>
+            </Pressable>
+          </View>
+        }
+        renderItem={({ item }) => (
+          <View className="min-h-[72px] flex-row items-center gap-item py-stack">
+            {item.kind === "photo" && item.mediaName ? (
+              <Image source={{ uri: mediaUri(item.mediaName) }} contentFit="cover" transition={200} style={{ width: 56, height: 56, borderRadius: 12, borderWidth: 1, borderColor: c.border }} />
+            ) : (
+              <View className={item.kind === "spot" ? "h-[56px] w-[56px] items-center justify-center rounded-control bg-primary" : "h-[56px] w-[56px] items-center justify-center rounded-control bg-secondary"}>
+                <SymbolView {...symbolProps(icons[item.kind])} size={24} tintColor={item.kind === "spot" ? c.primaryForeground : c.foreground} />
+              </View>
+            )}
+            <View className="flex-1">
+              <Text className="text-[17px] font-semibold text-foreground" numberOfLines={2}>
+                {item.kind === "note" && item.note ? item.note : t(item.kind)}
+              </Text>
+              <Text className="text-[13px] text-muted-foreground" style={{ fontFamily: Platform.select({ ios: "Menlo", default: "monospace" }) }}>{groupCell(item.cell)}</Text>
+              <Text className="text-[13px] text-muted-foreground">
+                {new Date(item.createdAt).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+              </Text>
+              <Text className={item.sync === "sent" ? "text-[13px] font-semibold text-primary" : "text-[13px] font-semibold text-foreground"}>
+                {item.sync === "sent" ? t("sent") : t("waiting")}
+              </Text>
+            </View>
+            <Pressable accessibilityRole="button" accessibilityLabel={t("delete")} onPress={() => setTarget(item)} className="min-h-[48px] min-w-[48px] items-center justify-center rounded-control active:bg-secondary">
+              <SymbolView {...symbolProps("trash")} size={22} tintColor={c.mutedForeground} />
+            </Pressable>
+          </View>
+        )}
+      />
+      <ConfirmDelete
+        open={target != null}
+        title={t("deleteAsk")}
+        unsent={target?.sync === "waiting"}
+        onClose={() => setTarget(null)}
+        onDelete={() => target && deleteRecords([target.id])}
+      />
+    </View>
+  );
+}
