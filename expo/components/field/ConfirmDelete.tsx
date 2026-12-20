@@ -10,6 +10,8 @@ interface Props {
   title: string;
   /** True when something in this delete has not reached the server yet. */
   unsent: boolean;
+  /** What the last confirmation says, when the thing deleted is not a record. */
+  sureBody?: string;
   onClose: () => void;
   onDelete: () => void;
 }
@@ -18,7 +20,7 @@ interface Props {
  * Deleting from the phone always takes two confirmations. The second screen puts "Keep it" where "Delete" was,
  * so tapping twice in the same place never deletes.
  */
-export function ConfirmDelete({ open, title, unsent, onClose, onDelete }: Props) {
+export function ConfirmDelete({ open, title, unsent, sureBody, onClose, onDelete }: Props) {
   const t = useT();
   const [step, setStep] = useState<DeleteStep>("closed");
 
@@ -42,7 +44,7 @@ export function ConfirmDelete({ open, title, unsent, onClose, onDelete }: Props)
         <View className="w-full max-w-[420px] rounded-card bg-background p-margin">
           <Text className="text-[22px] font-bold text-foreground">{second ? t("deleteSure") : title}</Text>
           <Text className={second && unsent ? "mt-stack text-[17px] font-semibold text-destructive" : "mt-stack text-[17px] text-muted-foreground"}>
-            {second ? (unsent ? t("deleteSureUnsent") : t("deleteSureSent")) : t("deleteAskBody")}
+            {second ? (sureBody ?? (unsent ? t("deleteSureUnsent") : t("deleteSureSent"))) : t("deleteAskBody")}
           </Text>
           <View className="mt-group gap-item">
             <Pressable

@@ -1,4 +1,4 @@
-import { Stack } from "expo-router";
+import { Stack, useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
@@ -22,6 +22,7 @@ export default function SettingsScreen() {
   const c = useThemeColors();
   const insets = useSafeAreaInsets();
   const toast = useToast();
+  const router = useRouter();
   const { records, settings } = useField();
   const { phase } = useSync();
   const [clearing, setClearing] = useState(false);
@@ -69,6 +70,16 @@ export default function SettingsScreen() {
           className="min-h-[56px] text-[17px]"
         />
         <Text className="mt-stack text-[15px] text-muted-foreground">{t("farmerIdHint")}</Text>
+
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push("/offline-map")}
+          className="mt-group min-h-[56px] flex-row items-center gap-item rounded-card bg-card px-inset active:bg-secondary"
+        >
+          <SymbolView {...symbolProps("map")} size={22} tintColor={c.foreground} />
+          <Text className="flex-1 text-[17px] text-foreground">{t("offlineMap")}</Text>
+          <SymbolView {...symbolProps("chevron.right")} size={18} tintColor={c.mutedForeground} />
+        </Pressable>
 
         <Text className="mb-item mt-group text-[15px] font-semibold text-muted-foreground">{t("sending_section")}</Text>
         <Text className="text-[17px] font-semibold text-foreground">{waiting ? `${waiting} ${t("waiting").toLowerCase()}` : t("allSent")}</Text>

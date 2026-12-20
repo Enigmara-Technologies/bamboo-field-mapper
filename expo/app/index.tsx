@@ -4,13 +4,13 @@ import { useMemo, useState } from "react";
 import { KeyboardAvoidingView, Modal, Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { HexGrid } from "@/components/field/HexGrid";
+import { FieldMap } from "@/components/field/FieldMap";
 import { Input } from "@/components/ui/Input";
 import { Text } from "@/components/ui/Text";
 import { useToast } from "@/components/ui/Toast";
 import { cellAt, cellCentre } from "@/lib/field/h3";
 import { ImagePicker } from "@/lib/field/native";
-import { gpsQuality, groupCell, waitingToSend } from "@/lib/field/rules";
+import { canRegister, gpsQuality, groupCell, MIN_ACCURACY_M, waitingToSend } from "@/lib/field/rules";
 import { addRecord, useField, type NewRecord } from "@/lib/field/store";
 import { runSync } from "@/lib/field/sync";
 import type { RecordKind } from "@/lib/field/types";
@@ -29,6 +29,7 @@ export default function WalkScreen() {
   const { records } = useField();
   const { gps, turnOn } = useGps();
   const [chosen, setChosen] = useState<string | null>(null);
+  const [moved, setMoved] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -40,10 +41,17 @@ export default function WalkScreen() {
   const waiting = waitingToSend(records).length;
   const quality = gpsQuality(fix?.accuracyM ?? null);
   const isMarked = cell ? marked.has(cell) : false;
+  // The farmer's rule: nothing is registered unless the position is accurate to 8 m or better.
+  const sure = canRegister(fix?.accuracyM ?? null);
+  const tooWeak = t("gpsTooWeak").replace("{m}", String(MIN_ACCURACY_M));
 
   const save = async (kind: RecordKind, extra: Pick<NewRecord, "note" | "media"> = {}) => {
     if (!fix || !cell) {
       toast.show({ message: t("waitForGps") });
+      return;
+    }
+    if (!canRegister(fix.accuracyM)) {
+      toast.show({ message: tooWeak });
       return;
     }
     const centre = cellCentre(cell);
@@ -66,6 +74,10 @@ export default function WalkScreen() {
   const capture = async (kind: "photo" | "video") => {
     if (!fix) {
       toast.show({ message: t("waitForGps") });
+      return;
+    }
+    if (!canRegister(fix.accuracyM)) {
+      toast.show({ message: tooWeak });
       return;
     }
     if (!ImagePicker) {
@@ -101,8 +113,10 @@ export default function WalkScreen() {
     <View className="flex-1 bg-background">
       <View className="flex-1">
         {fix && cell ? (
-          <HexGrid
+          <FieldMap
             me={fix}
+            following={!moved}
+            onMoved={() => setMoved(true)}
             selected={cell}
             marked={marked}
             label={t("walk")}
@@ -171,9 +185,15 @@ export default function WalkScreen() {
           </View>
         </View>
 
-        {chosen && fix ? (
+        {(chosen || moved) && fix ? (
           <View pointerEvents="box-none" className="absolute bottom-inset right-inset">
-            <Pressable accessibilityRole="button" onPress={() => setChosen(null)} className="min-h-[48px] flex-row items-center gap-stack rounded-control bg-background px-inset active:opacity-70" style={depth}>
+            <Pressable accessibilityRole="button" onPress={() => {
+                setChosen(null);
+                setMoved(false);
+              }}
+              className="min-h-[48px] flex-row items-center gap-stack rounded-control bg-background px-inset active:opacity-70"
+              style={depth}
+            >
               <SymbolView {...symbolProps("location.fill")} size={20} tintColor={c.foreground} />
               <Text className="text-[15px] font-bold text-foreground">{t("backToMe")}</Text>
             </Pressable>
@@ -190,6 +210,13 @@ export default function WalkScreen() {
           </Text>
         </View>
 
+        {fix && !sure ? (
+          <View className="mt-item flex-row items-center gap-stack rounded-control bg-destructive/10 px-inset py-item">
+            <SymbolView {...symbolProps("exclamationmark.triangle.fill")} size={22} tintColor={c.destructive} />
+            <Text className="flex-1 text-[15px] font-semibold leading-[20px] text-destructive">{tooWeak}</Text>
+          </View>
+        ) : null}
+
         {isMarked ? (
           <View className="mt-item min-h-[64px] flex-row items-center justify-center gap-stack rounded-control bg-primary/15">
             <SymbolView {...symbolProps("checkmark.circle.fill")} size={24} tintColor={c.primary} />
@@ -198,10 +225,10 @@ export default function WalkScreen() {
         ) : (
           <Pressable
             accessibilityRole="button"
-            accessibilityState={{ disabled: !fix || busy }}
+            accessibilityState={{ disabled: !sure || busy }}
             disabled={busy}
             onPress={() => save("spot")}
-            className={fix ? "mt-item min-h-[64px] flex-row items-center justify-center gap-stack rounded-control bg-primary px-4 active:opacity-80" : "mt-item min-h-[64px] flex-row items-center justify-center gap-stack rounded-control bg-primary px-4 opacity-40"}
+            className={sure ? "mt-item min-h-[64px] flex-row items-center justify-center gap-stack rounded-control bg-primary px-4 active:opacity-80" : "mt-item min-h-[64px] flex-row items-center justify-center gap-stack rounded-control bg-primary px-4 opacity-40"}
           >
             <SymbolView {...symbolProps("leaf.fill")} size={22} tintColor={c.primaryForeground} />
             <Text className="text-[17px] font-bold text-primary-foreground">{t("markHere")}</Text>
@@ -213,7 +240,7 @@ export default function WalkScreen() {
             [
               { key: "photo", icon: "camera.fill", onPress: () => capture("photo") },
               { key: "video", icon: "video.fill", onPress: () => capture("video") },
-              { key: "note", icon: "square.and.pencil", onPress: () => (fix ? setNoteOpen(true) : toast.show({ message: t("waitForGps") })) },
+              { key: "note", icon: "square.and.pencil", onPress: () => (sure ? setNoteOpen(true) : toast.show({ message: fix ? tooWeak : t("waitForGps") })) },
             ] as const
           ).map((a) => (
             <Pressable
@@ -221,7 +248,7 @@ export default function WalkScreen() {
               accessibilityRole="button"
               disabled={busy}
               onPress={a.onPress}
-              className={fix ? "min-h-[60px] flex-1 items-center justify-center gap-inline rounded-control bg-secondary active:opacity-70" : "min-h-[60px] flex-1 items-center justify-center gap-inline rounded-control bg-secondary opacity-40"}
+              className={sure ? "min-h-[60px] flex-1 items-center justify-center gap-inline rounded-control bg-secondary active:opacity-70" : "min-h-[60px] flex-1 items-center justify-center gap-inline rounded-control bg-secondary opacity-40"}
             >
               <SymbolView {...symbolProps(a.icon)} size={22} tintColor={c.foreground} />
               <Text className="text-[15px] font-semibold text-foreground">{t(a.key)}</Text>

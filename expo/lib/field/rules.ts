@@ -31,12 +31,18 @@ export function sentRecords(records: FieldRecord[]): FieldRecord[] {
   return records.filter((r) => r.sync === "sent");
 }
 
+/** The farmer's rule: nothing is registered unless the position is accurate to 8 metres or better. */
+export const MIN_ACCURACY_M = 8;
+export function canRegister(accuracyM: number | null): boolean {
+  return accuracyM != null && accuracyM <= MIN_ACCURACY_M;
+}
+
 export type GpsQuality = "good" | "fair" | "weak";
-/** A planting cell is about 3 m across, so only a fix within 5 m reliably names the cell. */
+/** Location confidence: high within 4 m, medium up to the 8 m limit, too low beyond it. */
 export function gpsQuality(accuracyM: number | null): GpsQuality {
   if (accuracyM == null) return "weak";
-  if (accuracyM <= 5) return "good";
-  if (accuracyM <= 12) return "fair";
+  if (accuracyM <= 4) return "good";
+  if (canRegister(accuracyM)) return "fair";
   return "weak";
 }
 
@@ -56,4 +62,34 @@ export function latLngAt(origin: { lat: number; lng: number }, east: number, nor
 /** The cell code in groups people can read out: 8e283 08280 f1a3f. */
 export function groupCell(cell: string): string {
   return cell.replace(/(.{5})(?=.)/g, "$1 ");
+}
+
+/** The distances a farmer can pick for a map saved on the phone. */
+export const OFFLINE_RADII_KM = [5, 10, 15, 20] as const;
+const MAX_OFFLINE_TILES = 8000;
+
+/**
+ * What saving a map around a point takes: the square that holds the circle, and the sharpest detail
+ * that keeps the download a reasonable size. Bigger areas are saved with less detail.
+ */
+export function offlineMapPlan(lat: number, lng: number, radiusKm: number) {
+  const km = Math.min(20, Math.max(5, radiusKm));
+  const r = km * 1000;
+  const ne = latLngAt({ lat, lng }, r, r);
+  const sw = latLngAt({ lat, lng }, -r, -r);
+  const minZoom = 10;
+  const tilesAt = (z: number) => {
+    const tileM = (40075016.686 * Math.cos((lat * Math.PI) / 180)) / 2 ** z;
+    const across = Math.ceil((2 * r) / tileM) + 1;
+    return across * across;
+  };
+  const total = (maxZoom: number) => {
+    let n = 0;
+    for (let z = minZoom; z <= maxZoom; z++) n += tilesAt(z);
+    return n;
+  };
+  let maxZoom = 18;
+  while (maxZoom > 12 && total(maxZoom) > MAX_OFFLINE_TILES) maxZoom--;
+  const tiles = total(maxZoom);
+  return { radiusKm: km, ne, sw, minZoom, maxZoom, tiles, megabytes: Math.max(10, Math.round((tiles * 0.03) / 10) * 10) };
 }

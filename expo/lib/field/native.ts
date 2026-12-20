@@ -9,3 +9,5 @@ export const Location: typeof LocationModule | null =
 
 export const ImagePicker: typeof ImagePickerModule | null =
   Platform.OS === "web" || requireOptionalNativeModule("ExponentImagePicker") ? require("expo-image-picker") : null;
+
+export { Mapbox } from "./mapbox";

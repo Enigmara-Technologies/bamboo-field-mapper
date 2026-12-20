@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { cellAt, cellCentre, cellsAround } from "./h3";
-import { deleteFlow, gpsQuality, latLngAt, metresFrom, newId, sentRecords, waitingToSend } from "./rules";
+import { canRegister, deleteFlow, gpsQuality, offlineMapPlan, latLngAt, metresFrom, newId, sentRecords, waitingToSend } from "./rules";
 import type { FieldRecord } from "./types";
 
 const rec = (id: string, sync: "waiting" | "sent", createdAt: number): FieldRecord => ({
@@ -63,11 +63,42 @@ describe("Geode grid", () => {
   });
 });
 
-test("GPS within 5 m is good, beyond 12 m is weak", () => {
-  expect(gpsQuality(5)).toBe("good");
-  expect(gpsQuality(8)).toBe("fair");
-  expect(gpsQuality(20)).toBe("weak");
-  expect(gpsQuality(null)).toBe("weak");
+describe("location confidence", () => {
+  test("nothing is registered unless the position is accurate to 8 m or better", () => {
+    expect(canRegister(8)).toBe(true);
+    expect(canRegister(3)).toBe(true);
+    expect(canRegister(8.1)).toBe(false);
+    expect(canRegister(20)).toBe(false);
+    expect(canRegister(null)).toBe(false);
+  });
+  test("confidence is too low exactly where registering is refused", () => {
+    expect(gpsQuality(4)).toBe("good");
+    expect(gpsQuality(8)).toBe("fair");
+    expect(gpsQuality(8.1)).toBe("weak");
+    expect(gpsQuality(null)).toBe("weak");
+  });
+});
+
+describe("map saved for offline use", () => {
+  test("the radius stays between 5 and 20 km", () => {
+    expect(offlineMapPlan(13, 121, 3).radiusKm).toBe(5);
+    expect(offlineMapPlan(13, 121, 50).radiusKm).toBe(20);
+  });
+  test("the saved square holds the whole circle", () => {
+    const plan = offlineMapPlan(13, 121, 20);
+    const north = metresFrom({ lat: 13, lng: 121 }, plan.ne.lat, plan.ne.lng);
+    const south = metresFrom({ lat: 13, lng: 121 }, plan.sw.lat, plan.sw.lng);
+    expect(north.north).toBeCloseTo(20000, 0);
+    expect(north.east).toBeCloseTo(20000, 0);
+    expect(south.north).toBeCloseTo(-20000, 0);
+  });
+  test("bigger areas are saved with less detail so the download stays reasonable", () => {
+    const small = offlineMapPlan(13, 121, 5);
+    const large = offlineMapPlan(13, 121, 20);
+    expect(small.maxZoom).toBe(18);
+    expect(large.maxZoom).toBeLessThan(small.maxZoom);
+    for (const km of [5, 10, 15, 20]) expect(offlineMapPlan(13, 121, km).tiles).toBeLessThanOrEqual(8000);
+  });
 });
 
 test("ids are unique UUIDs", () => {

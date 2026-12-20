@@ -36,3 +36,7 @@ use the editor.
 - Grid and business rules are pure functions in `expo/lib/field/rules.ts` and `h3.ts`, tested with `bun test` from `expo/`. The grid is drawn in SVG from h3-js with no map tiles. Why: must work with no internet.
 - All app text goes through `expo/lib/i18n.ts`. Why: more languages will be added.
 - New native modules are loaded through `expo/lib/field/native.ts`. Why: a missing module must show a message, not close the app.
+- The satellite map is Mapbox (`@rnmapbox/maps`), loaded through `expo/lib/field/mapbox.ts` (null in the browser build via `mapbox.web.ts`); `FieldMap` keeps the SVG grid on top until the map style has loaded. Why: recording must still work where no map is saved and there is no internet.
+- Offline maps are Mapbox offline packs managed in `expo/lib/field/offlineMaps.ts`; tiles are never downloaded outside the Mapbox SDK. Why: Mapbox's terms allow offline storage only through its SDK.
+- The Mapbox public token lives in `expo/lib/field/mapToken.ts`, copied from the root `.env`. Why: the phone bundle cannot read the web project's env.
+- The accuracy gate (`canRegister`, `MIN_ACCURACY_M` in `rules.ts`) is checked in every path that creates a record. Why: user requirement.

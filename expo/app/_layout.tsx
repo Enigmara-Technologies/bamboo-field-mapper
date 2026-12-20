@@ -107,6 +107,7 @@ export default function RootLayout() {
                     <Stack.Screen name="index" />
                     <Stack.Screen name="saved" options={{ headerShown: true }} />
                     <Stack.Screen name="settings" options={{ headerShown: true }} />
+                    <Stack.Screen name="offline-map" options={{ headerShown: true }} />
                   </Stack>
                 </ExpandHost>
                 <ToastHost />
