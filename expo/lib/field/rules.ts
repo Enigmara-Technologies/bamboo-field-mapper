@@ -1,4 +1,4 @@
-import type { FieldRecord, RejectReason, SharedGrid } from "./types";
+import type { FarmerStats, FieldRecord, RejectReason, SharedGrid } from "./types";
 
 /** The Geode Protocol grid drawn on the map: H3 resolution 14. */
 export const GEODE_RES = 14;
@@ -141,6 +141,10 @@ export interface GridUpdate {
   removed?: unknown;
   cursor?: unknown;
   minSpacingM?: unknown;
+  monthlyRatePerClump?: unknown;
+  currency?: unknown;
+  paymentMonths?: unknown;
+  farmer?: unknown;
 }
 
 const isCell = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{15}$/.test(v);
@@ -155,10 +159,88 @@ export function mergeGrid(current: SharedGrid, update: GridUpdate, now: number):
     cursor: typeof update.cursor === "string" && update.cursor ? update.cursor : current.cursor,
     minSpacingM: validSpacing(update.minSpacingM) ? update.minSpacingM : current.minSpacingM,
     updatedAt: now,
+    ratePerClump: validRate(update.monthlyRatePerClump) ? update.monthlyRatePerClump : (current.ratePerClump ?? null),
+    currency: validCurrency(update.currency) ? update.currency : (current.currency ?? DEFAULT_CURRENCY),
+    paymentMonths: validMonths(update.paymentMonths) ? update.paymentMonths : (current.paymentMonths ?? DEFAULT_PAYMENT_MONTHS),
   };
 }
 
 /** Why the server turned a spot down, when it says so in a way the phone understands. */
 export function rejectReason(value: unknown): RejectReason | null {
   return value === "cell_taken" || value === "too_close" ? value : null;
+}
+
+/** What a clump pays each month until the server sends BST's own figure, and for how long. */
+export const DEFAULT_RATE_PER_CLUMP = 7.8;
+export const DEFAULT_CURRENCY = "PHP";
+export const DEFAULT_PAYMENT_MONTHS = 60;
+
+export function validRate(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1000000;
+}
+export function validCurrency(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Z]{3}$/.test(value);
+}
+export function validMonths(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 600;
+}
+
+/** A Farmer ID as it is stored and sent: no spaces, capital letters. */
+export function normaliseFarmerId(raw: string): string {
+  return raw.replace(/\s+/g, "").toUpperCase();
+}
+
+/** An ID made on the phone for a farmer who has none yet. The server links it to the real farmer later. */
+export function temporaryFarmerId(random: () => number = Math.random): string {
+  return `NEW-${newId(random).replace(/-/g, "").slice(0, 8).toUpperCase()}`;
+}
+
+/** What one farmer recorded. Each record belongs to whoever was signed in when it was made. */
+export function farmerRecords(records: FieldRecord[], farmerId: string): FieldRecord[] {
+  return farmerId ? records.filter((r) => r.farmerId === farmerId) : [];
+}
+
+/** Bamboo cells on this phone that belong to someone other than the signed-in farmer: blocked like any other farmer's. */
+export function otherFarmersCells(records: FieldRecord[], farmerId: string): Set<string> {
+  return new Set(records.filter((r) => r.kind === "spot" && r.sync !== "rejected" && r.farmerId !== farmerId).map((r) => r.cell));
+}
+
+/**
+ * How many clumps a farmer has registered: what the server holds for them, plus what is still waiting on this phone.
+ * The server's figure also counts spots sent from other phones or already removed from this one.
+ */
+export function clumpCount(records: FieldRecord[], farmerId: string, serverRegistered: number | null): number {
+  const spots = farmerRecords(records, farmerId).filter((r) => r.kind === "spot");
+  const sent = spots.filter((r) => r.sync === "sent").length;
+  const waiting = spots.filter((r) => r.sync === "waiting").length;
+  return Math.max(sent, serverRegistered ?? 0) + waiting;
+}
+
+/** Estimated pay: clumps times the monthly amount per clump, and the same over the whole payment period. */
+export function estimateEarnings(clumps: number, ratePerClump: number, months: number): { monthly: number; total: number } {
+  const monthly = Math.round(clumps * ratePerClump * 100) / 100;
+  return { monthly, total: Math.round(monthly * months * 100) / 100 };
+}
+
+const currencySigns: Record<string, string> = { PHP: "₱", USD: "$", EUR: "€", IDR: "Rp ", KES: "KSh ", UGX: "USh " };
+/** 5616 → "₱5,616.00". Written out by hand so every phone shows the same thing. */
+export function formatMoney(amount: number, currency: string): string {
+  const [whole, cents] = Math.abs(amount).toFixed(2).split(".");
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return `${amount < 0 ? "-" : ""}${currencySigns[currency] ?? `${currency} `}${grouped}.${cents}`;
+}
+
+/** After this long without activity the phone asks whether the same farmer still holds it. */
+export const WHO_CHECK_AFTER_MS = 6 * 60 * 60 * 1000;
+export function needsWhoCheck(lastActiveAt: number | null, now: number): boolean {
+  return lastActiveAt != null && now - lastActiveAt >= WHO_CHECK_AFTER_MS;
+}
+
+/** What the server says about the signed-in farmer, when it says it in a way the phone understands. */
+export function farmerStats(value: unknown, now: number): FarmerStats | null {
+  if (!value || typeof value !== "object") return null;
+  const v = value as { status?: unknown; clumps?: { registered?: unknown; approved?: unknown } };
+  if (v.status !== "active" && v.status !== "pending" && v.status !== "unknown") return null;
+  const count = (n: unknown) => (typeof n === "number" && Number.isInteger(n) && n >= 0 ? n : 0);
+  return { status: v.status, registered: count(v.clumps?.registered), approved: count(v.clumps?.approved), at: now };
 }

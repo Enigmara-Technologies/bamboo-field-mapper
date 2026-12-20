@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ConfirmDelete } from "@/components/field/ConfirmDelete";
 import { Text } from "@/components/ui/Text";
 import { mediaUri } from "@/lib/field/disk";
-import { groupCell, waitingToSend } from "@/lib/field/rules";
+import { farmerRecords, groupCell, waitingToSend } from "@/lib/field/rules";
 import { deleteRecords, useField } from "@/lib/field/store";
 import { runSync, useSync } from "@/lib/field/sync";
 import type { FieldRecord } from "@/lib/field/types";
@@ -36,10 +36,16 @@ export default function SavedScreen() {
   const c = useThemeColors();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { records } = useField();
+  const { records: all, settings } = useField();
   const { phase } = useSync();
   const [target, setTarget] = useState<FieldRecord | null>(null);
+  // A farmer sees and deletes only their own records; other farmers' records on this phone are only counted.
+  const records = farmerRecords(all, settings.farmerId);
   const waiting = waitingToSend(records).length;
+  const othersWaiting = waitingToSend(all).length - waiting;
+  const others = othersWaiting ? (
+    <Text className="mt-stack text-[15px] leading-[21px] text-muted-foreground">{t("othersWaiting").replace("{n}", String(othersWaiting))}</Text>
+  ) : null;
 
   return (
     <View className="flex-1 bg-background">
@@ -57,8 +63,9 @@ export default function SavedScreen() {
                 <Text className="flex-1 text-[17px] font-semibold text-foreground">{waiting ? t("waiting").toLowerCase() : t("allSent").toLowerCase()}</Text>
               </View>
               <Text className="text-[15px] text-muted-foreground">{records.length} {t("onThisPhone")}</Text>
+              {others}
               <SyncLine />
-              {waiting ? (
+              {waiting || othersWaiting ? (
                 <Pressable accessibilityRole="button" disabled={phase === "sending"} onPress={() => runSync()} className="mt-item min-h-[56px] flex-row items-center justify-center gap-stack rounded-control bg-primary px-4 active:opacity-80">
                   <SymbolView {...symbolProps("icloud.and.arrow.up")} size={22} tintColor={c.primaryForeground} />
                   <Text className="text-[17px] font-bold text-primary-foreground">{phase === "sending" ? t("sending") : t("sendNow")}</Text>
@@ -72,6 +79,7 @@ export default function SavedScreen() {
           <View className="flex-1 justify-center">
             <Text className="text-[22px] font-bold text-foreground">{t("nothingYet")}</Text>
             <Text className="mt-stack text-[17px] leading-[24px] text-muted-foreground">{t("nothingYetBody")}</Text>
+            {others}
             <Pressable accessibilityRole="button" onPress={() => router.back()} className="mt-group min-h-[56px] items-center justify-center rounded-control bg-primary px-4 active:opacity-80">
               <Text className="text-[17px] font-bold text-primary-foreground">{t("startWalking")}</Text>
             </Pressable>

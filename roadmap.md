@@ -13,4 +13,9 @@
 - [x] Satellite count on Android (local module `bst-gnss`)
 - [ ] Server side of the shared list: `field-grid` function and 409 answers in `field-intake` (waits on: user pasting the updated request from Files into the "Bamboo Synergy Technologies" project)
 - [ ] First Android build with the satellite counter: not compiled yet (waits on: Android build/install)
-- [ ] Resolution 14 or 15 for bamboo points (waits on: user's answer)
+- [x] Bamboo points on resolution 15
+- [x] Top bar always fits the screen
+- [x] Shared phones: farmers sign in and out, records belong to the signed-in farmer and are sent under their ID
+- [x] Earnings display at the bottom of the walk screen with details and disclaimer
+- [ ] Server side of farmers, payment rate and spot approval (waits on: user pasting the updated request from Files into the "Bamboo Synergy Technologies" project)
+- [ ] Top bar checked on a real Android phone (waits on: Android build/install)

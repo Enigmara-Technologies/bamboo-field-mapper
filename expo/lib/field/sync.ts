@@ -38,8 +38,11 @@ type Outcome = "sent" | "offline" | "serverNotReady" | "refused" | { rejected: R
 
 async function upload(rec: FieldRecord, farmerId: string): Promise<Outcome> {
   const { mediaName, sync: _sync, sentAt: _sentAt, attempts: _attempts, ...payload } = rec;
+  const { settings } = getState();
+  const farmer = settings.farmers.find((f) => f.id === farmerId);
   const form = new FormData();
-  form.append("record", JSON.stringify({ ...payload, farmerId, platform: Platform.OS }));
+  // Each record goes out under the farmer who made it, whoever holds the phone now. No name or phone details are sent.
+  form.append("record", JSON.stringify({ ...payload, farmerId, farmerTemporary: farmer?.temporary === true, platform: Platform.OS }));
   if (mediaName) {
     const uri = mediaUri(mediaName);
     if (Platform.OS === "web") {
@@ -86,7 +89,7 @@ async function pullGrid(farmerId: string): Promise<"ok" | "offline" | "serverNot
       if (!res.ok) return "refused";
       const body = (await res.json().catch(() => null)) as (GridUpdate & { ok?: unknown; more?: unknown }) | null;
       if (body?.ok !== true) return "refused";
-      await applyGrid(body);
+      await applyGrid(body, farmerId);
       // Stop unless the server says there is more and moved its bookmark on.
       if (body.more !== true || gridCursor() === cursor) return "ok";
     } catch {
@@ -114,10 +117,6 @@ export async function runSync(): Promise<void> {
       end = pulled === "offline" ? "offline" : "idle";
       return;
     }
-    if (!farmerId) {
-      end = "needsFarmerId";
-      return;
-    }
     if (pulled === "offline") {
       end = "offline";
       return;
@@ -125,7 +124,12 @@ export async function runSync(): Promise<void> {
     set({ phase: "sending" });
     let sentSpot = false;
     for (const rec of waiting) {
-      const outcome = await upload(rec, farmerId);
+      if (!rec.farmerId) {
+        // Recorded before anyone signed in: it waits for the first farmer to sign in.
+        end = "needsFarmerId";
+        continue;
+      }
+      const outcome = await upload(rec, rec.farmerId);
       if (typeof outcome === "object") {
         await patchRecord(rec.id, { sync: "rejected", rejectReason: outcome.rejected, attempts: rec.attempts + 1 });
         sentSpot = true;

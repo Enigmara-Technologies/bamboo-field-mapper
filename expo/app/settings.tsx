@@ -5,11 +5,11 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "rea
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ConfirmDelete } from "@/components/field/ConfirmDelete";
-import { Input } from "@/components/ui/Input";
+import { FarmerSheet } from "@/components/field/FarmerSheet";
 import { Text } from "@/components/ui/Text";
 import { useToast } from "@/components/ui/Toast";
 import { sentRecords, waitingToSend } from "@/lib/field/rules";
-import { deleteRecords, updateSettings, useField } from "@/lib/field/store";
+import { activeFarmer, deleteRecords, updateSettings, useField } from "@/lib/field/store";
 import { runSync, useSync } from "@/lib/field/sync";
 import { languages, useT } from "@/lib/i18n";
 import { symbolProps } from "@/lib/symbols";
@@ -23,7 +23,10 @@ export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const toast = useToast();
   const router = useRouter();
-  const { records, settings, taken, minSpacingM, gridUpdatedAt } = useField();
+  const field = useField();
+  const { records, settings, taken, minSpacingM, gridUpdatedAt } = field;
+  const farmer = activeFarmer(field);
+  const [farmerOpen, setFarmerOpen] = useState(false);
   const { phase } = useSync();
   const [clearing, setClearing] = useState(false);
   const sent = sentRecords(records);
@@ -59,17 +62,16 @@ export default function SettingsScreen() {
           })}
         </View>
 
-        <Text className="mb-item mt-group text-[15px] font-semibold text-muted-foreground">{t("farmerId")}</Text>
-        <Input
-          value={settings.farmerId}
-          onChangeText={(v) => updateSettings({ farmerId: v.toUpperCase() })}
-          onEndEditing={() => runSync()}
-          placeholder={t("farmerIdPlaceholder")}
-          autoCapitalize="characters"
-          autoCorrect={false}
-          className="min-h-[56px] text-[17px]"
-        />
-        <Text className="mt-stack text-[15px] text-muted-foreground">{t("farmerIdHint")}</Text>
+        <Text className="mb-item mt-group text-[15px] font-semibold text-muted-foreground">{t("farmer")}</Text>
+        <Pressable accessibilityRole="button" onPress={() => setFarmerOpen(true)} className="min-h-[64px] flex-row items-center gap-item rounded-card bg-card px-inset py-stack active:bg-secondary">
+          <SymbolView {...symbolProps("person.fill")} size={22} tintColor={c.foreground} />
+          <View className="flex-1">
+            <Text className="text-[17px] font-semibold text-foreground">{farmer ? farmer.name || farmer.id : t("signIn")}</Text>
+            {farmer?.name ? <Text className="text-[13px] text-muted-foreground">{farmer.id}</Text> : null}
+          </View>
+          <SymbolView {...symbolProps("chevron.right")} size={18} tintColor={c.mutedForeground} />
+        </Pressable>
+        <Text className="mt-stack text-[15px] leading-[21px] text-muted-foreground">{t("handOverRule")}</Text>
 
         <Pressable
           accessibilityRole="button"
@@ -108,6 +110,7 @@ export default function SettingsScreen() {
 
         <Text className="mt-pause text-center text-[13px] font-bold tracking-[2px] text-muted-foreground">BAMBOO SYNERGY TECHNOLOGY</Text>
       </ScrollView>
+      <FarmerSheet open={farmerOpen} onClose={() => setFarmerOpen(false)} />
       <ConfirmDelete
         open={clearing}
         title={t("removeSentAsk")}

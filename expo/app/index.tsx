@@ -1,17 +1,22 @@
 import { useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
-import { useMemo, useState } from "react";
-import { KeyboardAvoidingView, Modal, Platform, Pressable, View } from "react-native";
+import { useEffect, useMemo, useState } from "react";
+import { AppState, KeyboardAvoidingView, Modal, Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { EarningsSheet } from "@/components/field/EarningsSheet";
+import { FarmerSheet } from "@/components/field/FarmerSheet";
 import { FieldMap } from "@/components/field/FieldMap";
 import { Input } from "@/components/ui/Input";
 import { Text } from "@/components/ui/Text";
 import { useToast } from "@/components/ui/Toast";
 import { bambooIndex, blockFor, cellAt, cellCentre, cellStepM, freeCellNear } from "@/lib/field/h3";
 import { ImagePicker } from "@/lib/field/native";
-import { canRegister, gpsQuality, groupCell, MIN_ACCURACY_M, myCells, waitingToSend } from "@/lib/field/rules";
-import { addRecord, useField, type NewRecord } from "@/lib/field/store";
+import {
+  canRegister, clumpCount, DEFAULT_RATE_PER_CLUMP, estimateEarnings, farmerRecords, formatMoney, gpsQuality, groupCell,
+  MIN_ACCURACY_M, myCells, needsWhoCheck, otherFarmersCells, waitingToSend,
+} from "@/lib/field/rules";
+import { activeFarmer, addRecord, confirmStillMe, signOut, useField, type NewRecord } from "@/lib/field/store";
 import { runSync } from "@/lib/field/sync";
 import type { RecordKind } from "@/lib/field/types";
 import { useGps } from "@/lib/field/useGps";
@@ -26,7 +31,13 @@ export default function WalkScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const toast = useToast();
-  const { records, taken, minSpacingM } = useField();
+  const field = useField();
+  const { records, taken, minSpacingM, settings, currency, paymentMonths } = field;
+  const farmer = activeFarmer(field);
+  const farmerId = farmer?.id ?? "";
+  const [farmerOpen, setFarmerOpen] = useState(false);
+  const [earningsOpen, setEarningsOpen] = useState(false);
+  const [whoCheck, setWhoCheck] = useState(false);
   const { gps, turnOn, satellites } = useGps();
   const [chosen, setChosen] = useState<string | null>(null);
   const [moved, setMoved] = useState(false);
@@ -37,8 +48,27 @@ export default function WalkScreen() {
   const fix = gps.status === "fix" ? gps.fix : null;
   const under = fix ? cellAt(fix.lat, fix.lng) : null;
   const cell = chosen ?? under;
-  const marked = useMemo(() => myCells(records), [records]);
-  const bamboo = useMemo(() => bambooIndex(marked, taken), [marked, taken]);
+  // Only the signed-in farmer's own records are theirs; anyone else's bamboo on this phone is blocked like the rest.
+  const own = useMemo(() => farmerRecords(records, farmerId), [records, farmerId]);
+  const marked = useMemo(() => myCells(own), [own]);
+  const others = useMemo(() => new Set([...taken, ...otherFarmersCells(records, farmerId)]), [taken, records, farmerId]);
+  const bamboo = useMemo(() => bambooIndex(marked, others), [marked, others]);
+  const clumps = clumpCount(records, farmerId, farmer?.stats?.registered ?? null);
+  const rate = field.ratePerClump ?? DEFAULT_RATE_PER_CLUMP;
+  const monthly = estimateEarnings(clumps, rate, paymentMonths).monthly;
+
+  // A phone that lay unused for hours may be in someone else's hands: ask before anything is recorded under this name.
+  const lastActive = farmer ? Math.max(settings.activeSince ?? 0, own[0]?.createdAt ?? 0) : null;
+  useEffect(() => {
+    const check = () => {
+      if (needsWhoCheck(lastActive, Date.now())) setWhoCheck(true);
+    };
+    check();
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") check();
+    });
+    return () => sub.remove();
+  }, [lastActive]);
   const waiting = waitingToSend(records).length;
   const quality = gpsQuality(fix?.accuracyM ?? null);
   const isMarked = cell ? marked.has(cell) : false;
@@ -58,6 +88,10 @@ export default function WalkScreen() {
     : null;
 
   const save = async (kind: RecordKind, extra: Pick<NewRecord, "note" | "media"> = {}) => {
+    if (!farmer) {
+      setFarmerOpen(true);
+      return;
+    }
     if (!fix || !cell) {
       toast.show({ message: t("waitForGps") });
       return;
@@ -91,6 +125,10 @@ export default function WalkScreen() {
   };
 
   const capture = async (kind: "photo" | "video") => {
+    if (!farmer) {
+      setFarmerOpen(true);
+      return;
+    }
     if (!fix) {
       toast.show({ message: t("waitForGps") });
       return;
@@ -179,33 +217,53 @@ export default function WalkScreen() {
           </View>
         )}
 
-        {/* Status and the two other places, floating over the grid. */}
-        <View pointerEvents="box-none" className="absolute left-0 right-0 flex-row items-start justify-between px-inset" style={{ top: insets.top + 12 }}>
-          {fix ? (
-            <View className="min-h-[48px] flex-row items-center gap-stack rounded-control bg-background px-inset" style={depth}>
-              <View className={quality === "weak" ? "h-[12px] w-[12px] rounded-full bg-destructive" : quality === "fair" ? "h-[12px] w-[12px] rounded-full bg-foreground/50" : "h-[12px] w-[12px] rounded-full bg-primary"} />
-              <View>
-                <Text className="text-[15px] font-bold text-foreground">{gpsLabel}</Text>
-                <Text className="text-[13px] text-muted-foreground" style={{ fontVariant: ["tabular-nums"] }}>
-                  ± {fix.accuracyM != null ? Math.round(fix.accuracyM) : "–"} m
-                  {satellites ? ` · ${t("satellites").replace("{n}", String(satellites.used))}` : ""}
-                </Text>
-              </View>
+        {/* Status, the two other places and who is signed in, floating over the grid. Only the status box gives way when space is short. */}
+        <View pointerEvents="box-none" className="absolute left-0 right-0 px-inset" style={{ top: insets.top + 12 }}>
+          <View pointerEvents="box-none" className="flex-row items-start gap-stack">
+            <View pointerEvents="box-none" className="flex-1 flex-row">
+              {fix ? (
+                <View testID="gps-status" className="min-h-[48px] flex-shrink flex-row items-center gap-stack rounded-control bg-background px-item py-inline" style={depth}>
+                  <View className={quality === "weak" ? "h-[12px] w-[12px] rounded-full bg-destructive" : quality === "fair" ? "h-[12px] w-[12px] rounded-full bg-foreground/50" : "h-[12px] w-[12px] rounded-full bg-primary"} />
+                  <View className="flex-shrink">
+                    <Text className="text-[15px] font-bold leading-[19px] text-foreground">{gpsLabel}</Text>
+                    <Text className="text-[13px] leading-[17px] text-muted-foreground" style={{ fontVariant: ["tabular-nums"] }}>
+                      ± {fix.accuracyM != null ? Math.round(fix.accuracyM) : "–"} m
+                      {satellites ? ` · ${t("satShort").replace("{n}", String(satellites.used))}` : ""}
+                    </Text>
+                  </View>
+                </View>
+              ) : null}
             </View>
-          ) : (
-            <View />
-          )}
-          <View className="flex-row gap-stack">
-            <Pressable accessibilityRole="button" accessibilityLabel={t("saved")} onPress={() => router.push("/saved")} className="min-h-[48px] flex-row items-center gap-stack rounded-control bg-background px-inset active:opacity-70" style={depth}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={waiting ? `${t("saved")}, ${waiting} ${t("toSend")}` : t("saved")}
+              onPress={() => router.push("/saved")}
+              className="min-h-[48px] min-w-[48px] flex-shrink-0 flex-row items-center justify-center gap-inline rounded-control bg-background px-item active:opacity-70"
+              style={depth}
+            >
               <SymbolView {...symbolProps("tray.fill")} size={22} tintColor={c.foreground} />
-              <Text className="text-[15px] font-bold text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
-                {waiting ? `${waiting} ${t("toSend")}` : t("saved")}
-              </Text>
+              {waiting ? <Text className="text-[15px] font-bold text-foreground" style={{ fontVariant: ["tabular-nums"] }}>{waiting}</Text> : null}
             </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel={t("settings")} onPress={() => router.push("/settings")} className="min-h-[48px] min-w-[48px] items-center justify-center rounded-control bg-background active:opacity-70" style={depth}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t("settings")} onPress={() => router.push("/settings")} className="min-h-[48px] min-w-[48px] flex-shrink-0 items-center justify-center rounded-control bg-background active:opacity-70" style={depth}>
               <SymbolView {...symbolProps("gearshape.fill")} size={22} tintColor={c.foreground} />
             </Pressable>
           </View>
+          {field.ready ? (
+            <View pointerEvents="box-none" className="mt-stack flex-row">
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={farmer ? `${t("farmer")}: ${farmer.name || farmer.id}` : t("signIn")}
+                onPress={() => setFarmerOpen(true)}
+                className="min-h-[44px] flex-shrink flex-row items-center gap-stack rounded-control bg-background px-item active:opacity-70"
+                style={depth}
+              >
+                <SymbolView {...symbolProps("person.fill")} size={20} tintColor={farmer ? c.foreground : c.primary} />
+                <Text numberOfLines={1} className={farmer ? "flex-shrink text-[15px] font-bold text-foreground" : "flex-shrink text-[15px] font-bold text-primary"}>
+                  {farmer ? farmer.name || farmer.id : t("signIn")}
+                </Text>
+              </Pressable>
+            </View>
+          ) : null}
         </View>
 
         {(chosen || moved) && fix ? (
@@ -233,6 +291,18 @@ export default function WalkScreen() {
           </Text>
         </View>
 
+        {!farmer ? (
+          field.ready ? (
+            <>
+              <Text className="mt-item text-[17px] font-semibold leading-[24px] text-foreground">{t("signInFirst")}</Text>
+              <Pressable accessibilityRole="button" onPress={() => setFarmerOpen(true)} className="mt-item min-h-[64px] flex-row items-center justify-center gap-stack rounded-control bg-primary px-4 active:opacity-80">
+                <SymbolView {...symbolProps("person.fill")} size={22} tintColor={c.primaryForeground} />
+                <Text className="text-[17px] font-bold text-primary-foreground">{t("signIn")}</Text>
+              </Pressable>
+            </>
+          ) : null
+        ) : (
+        <>
         {fix && !sure ? (
           <View className="mt-item flex-row items-center gap-stack rounded-control bg-destructive/10 px-inset py-item">
             <SymbolView {...symbolProps("exclamationmark.triangle.fill")} size={22} tintColor={c.destructive} />
@@ -289,7 +359,66 @@ export default function WalkScreen() {
             </Pressable>
           ))}
         </View>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t("earningsTitle")}
+          onPress={() => setEarningsOpen(true)}
+          className="mt-item min-h-[52px] flex-row items-center gap-stack rounded-control bg-primary/10 px-inset py-stack active:opacity-70"
+        >
+          <Text className="flex-1 text-[15px] font-semibold text-foreground" style={{ fontVariant: ["tabular-nums"] }}>{t("registeredSpots").replace("{n}", String(clumps))}</Text>
+          <Text className="flex-shrink text-right text-[15px] font-bold text-primary" style={{ fontVariant: ["tabular-nums"] }}>
+            ≈ {t("perMonth").replace("{a}", formatMoney(monthly, currency))}
+          </Text>
+          <SymbolView {...symbolProps("chevron.right")} size={18} tintColor={c.primary} />
+        </Pressable>
+        </>
+        )}
       </View>
+
+      <FarmerSheet open={farmerOpen} onClose={() => setFarmerOpen(false)} />
+      <EarningsSheet
+        open={earningsOpen}
+        onClose={() => setEarningsOpen(false)}
+        clumps={clumps}
+        waiting={waitingToSend(own).filter((r) => r.kind === "spot").length}
+        approved={farmer?.stats ? farmer.stats.approved : null}
+        ratePerClump={rate}
+        rateIsDefault={field.ratePerClump == null}
+        currency={currency}
+        months={paymentMonths}
+      />
+      <Modal visible={whoCheck && farmer != null} transparent animationType="fade" onRequestClose={() => setWhoCheck(false)}>
+        <View className="flex-1 items-center justify-center bg-black/60 px-margin">
+          <View className="w-full max-w-[420px] rounded-card bg-background p-margin">
+            <Text className="text-[22px] font-bold leading-[28px] text-foreground">{t("stillYouTitle").replace("{name}", farmer?.name || farmerId)}</Text>
+            <Text className="mt-stack text-[17px] leading-[24px] text-muted-foreground">{t("stillYouBody")}</Text>
+            <View className="mt-group gap-item">
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  setWhoCheck(false);
+                  confirmStillMe();
+                }}
+                className="min-h-[56px] items-center justify-center rounded-control bg-primary px-4 active:opacity-80"
+              >
+                <Text className="text-[17px] font-bold text-primary-foreground">{t("stillYouYes")}</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={async () => {
+                  setWhoCheck(false);
+                  await signOut();
+                  setFarmerOpen(true);
+                }}
+                className="min-h-[56px] items-center justify-center rounded-control bg-secondary px-4 active:opacity-70"
+              >
+                <Text className="text-[17px] font-semibold text-foreground">{t("stillYouNo")}</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       <Modal visible={noteOpen} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setNoteOpen(false)}>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
