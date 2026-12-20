@@ -6,6 +6,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { EarningsSheet } from "@/components/field/EarningsSheet";
 import { FarmerSheet } from "@/components/field/FarmerSheet";
+import { AlertPrimer } from "@/components/field/AlertPrimer";
+import { StartScreen } from "@/components/field/StartScreen";
 import { FieldMap } from "@/components/field/FieldMap";
 import { Input } from "@/components/ui/Input";
 import { Text } from "@/components/ui/Text";
@@ -13,7 +15,7 @@ import { useToast } from "@/components/ui/Toast";
 import { bambooIndex, blockFor, cellAt, cellCentre, cellStepM, freeCellNear } from "@/lib/field/h3";
 import { ImagePicker } from "@/lib/field/native";
 import {
-  canRegister, clumpCount, DEFAULT_RATE_PER_CLUMP, estimateEarnings, farmerRecords, formatMoney, gpsQuality, groupCell,
+  canRegister, clumpCount, DEFAULT_RATE_PER_CLUMP, estimateEarnings, farmerRecords, formatMoney, gpsQuality, groupCell, groupFarmerId,
   MIN_ACCURACY_M, myCells, needsWhoCheck, otherFarmersCells, waitingToSend,
 } from "@/lib/field/rules";
 import { activeFarmer, addRecord, confirmStillMe, signOut, useField, type NewRecord } from "@/lib/field/store";
@@ -25,7 +27,13 @@ import { useT } from "@/lib/i18n";
 import { symbolProps } from "@/lib/symbols";
 import { useThemeColors } from "@/lib/theme";
 
-export default function WalkScreen() {
+/** The app opens on the start screen; the walk screen follows once whoever holds the phone has said who they are. */
+export default function Home() {
+  const field = useField();
+  return field.ready && field.entered && activeFarmer(field) ? <WalkScreen /> : <StartScreen />;
+}
+
+function WalkScreen() {
   const t = useT();
   const c = useThemeColors();
   const insets = useSafeAreaInsets();
@@ -259,7 +267,7 @@ export default function WalkScreen() {
               >
                 <SymbolView {...symbolProps("person.fill")} size={20} tintColor={farmer ? c.foreground : c.primary} />
                 <Text numberOfLines={1} className={farmer ? "flex-shrink text-[15px] font-bold text-foreground" : "flex-shrink text-[15px] font-bold text-primary"}>
-                  {farmer ? farmer.name || farmer.id : t("signIn")}
+                  {farmer ? farmer.name || groupFarmerId(farmer.id) : t("signIn")}
                 </Text>
               </Pressable>
             </View>
@@ -377,6 +385,7 @@ export default function WalkScreen() {
       </View>
 
       <FarmerSheet open={farmerOpen} onClose={() => setFarmerOpen(false)} />
+      <AlertPrimer />
       <EarningsSheet
         open={earningsOpen}
         onClose={() => setEarningsOpen(false)}

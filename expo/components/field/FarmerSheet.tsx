@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Input } from "@/components/ui/Input";
 import { Text } from "@/components/ui/Text";
 import { useToast } from "@/components/ui/Toast";
-import { farmerRecords, normaliseFarmerId, temporaryFarmerId, waitingToSend } from "@/lib/field/rules";
+import { farmerRecords, groupFarmerId, normaliseFarmerId, temporaryFarmerId, validFarmerId, waitingToSend } from "@/lib/field/rules";
 import { activeFarmer, signIn, signOut, useField } from "@/lib/field/store";
 import { runSync } from "@/lib/field/sync";
 import { success } from "@/lib/haptics";
@@ -45,7 +45,8 @@ export function FarmerSheet({ open, onClose }: { open: boolean; onClose: () => v
 
   const cleanId = normaliseFarmerId(id);
   const cleanName = name.trim().replace(/\s+/g, " ");
-  const valid = cleanName.length >= 2 && (noId || cleanId.length >= 3);
+  const idOk = validFarmerId(cleanId);
+  const valid = cleanName.length >= 2 && (noId || idOk);
 
   const start = async (who: { id: string; name: string; temporary?: boolean }) => {
     // Close first, so the sheet leaves as the form it was.
@@ -70,7 +71,7 @@ export function FarmerSheet({ open, onClose }: { open: boolean; onClose: () => v
             <Text className="text-[15px] font-semibold text-muted-foreground">{t("signedInAs")}</Text>
             <Text className="mt-inline text-[28px] font-bold leading-[34px] text-foreground">{farmer.name || farmer.id}</Text>
             <Text className="mt-inline text-[17px] text-muted-foreground" style={{ fontFamily: mono }}>
-              {farmer.temporary ? `${t("temporaryId")} ` : ""}{farmer.id}
+              {farmer.temporary ? `${t("temporaryId")} ` : ""}{groupFarmerId(farmer.id)}
             </Text>
             {farmer.stats?.status === "unknown" || farmer.stats?.status === "pending" ? (
               <View className="mt-inset flex-row items-center gap-stack rounded-control bg-secondary px-inset py-item">
@@ -122,7 +123,7 @@ export function FarmerSheet({ open, onClose }: { open: boolean; onClose: () => v
                 <SymbolView {...symbolProps("person.fill")} size={24} tintColor={c.foreground} />
                 <View className="flex-1">
                   <Text className="text-[17px] font-semibold text-foreground">{item.name || item.id}</Text>
-                  {item.name ? <Text className="text-[13px] text-muted-foreground" style={{ fontFamily: mono }}>{item.id}</Text> : null}
+                  {item.name ? <Text className="text-[13px] text-muted-foreground" style={{ fontFamily: mono }}>{groupFarmerId(item.id)}</Text> : null}
                 </View>
                 <SymbolView {...symbolProps("chevron.right")} size={18} tintColor={c.mutedForeground} />
               </Pressable>
@@ -142,8 +143,13 @@ export function FarmerSheet({ open, onClose }: { open: boolean; onClose: () => v
                     accessibilityLabel={t("farmerId")}
                     autoCapitalize="characters"
                     autoCorrect={false}
-                    className="mb-item min-h-[56px] text-[17px]"
+                    maxLength={14}
+                    className="min-h-[56px] text-[17px]"
+                    style={{ fontFamily: mono }}
                   />
+                  <Text className={cleanId.length >= 8 && !idOk ? "mb-item mt-inline text-[15px] leading-[21px] text-destructive" : "mb-item mt-inline text-[15px] leading-[21px] text-muted-foreground"}>
+                    {t("farmerIdRule")}
+                  </Text>
                   </>
                 )}
                 <Text className="mb-inline text-[15px] font-semibold text-foreground">{t("yourName")}</Text>

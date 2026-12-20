@@ -18,6 +18,7 @@ import { OSBridge } from "../components/os/OSBridge";
 import { ExpandHost } from "../components/ui/ExpandCard";
 import { ReduceMotionSync, useEntranceReady } from "../lib/motion";
 import { navigationThemes, useAppColorScheme } from "../lib/theme";
+import { SyncPanel } from "../components/field/SyncPanel";
 import { ToastHost } from "../components/ui/Toast";
 import { initStore } from "../lib/field/store";
 import { startAutoSync } from "../lib/field/sync";
@@ -110,6 +111,7 @@ export default function RootLayout() {
                     <Stack.Screen name="offline-map" options={{ headerShown: true }} />
                   </Stack>
                 </ExpandHost>
+                <SyncPanel />
                 <ToastHost />
               </ThemeProvider>
             </LovableSimulatorGuard>

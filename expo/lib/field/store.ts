@@ -21,6 +21,8 @@ export interface Settings {
 
 interface State {
   ready: boolean;
+  /** True once whoever holds the phone has passed the start screen since the app opened. Never kept. */
+  entered: boolean;
   records: FieldRecord[];
   settings: Settings;
   /** Cells registered by any farmer, as last downloaded. Kept on the phone so blocking works with no internet. */
@@ -37,6 +39,7 @@ const SETTINGS_KEY = "bst-field/settings";
 let grid: SharedGrid = { cells: [], cursor: null, minSpacingM: DEFAULT_MIN_SPACING_M, updatedAt: null };
 let state: State = {
   ready: false,
+  entered: false,
   records: [],
   settings: { farmerId: "", language: "en", farmers: [], activeSince: null },
   taken: new Set(),
@@ -164,6 +167,7 @@ export async function signIn(input: { id: string; name: string; temporary?: bool
   const farmer: Farmer = { ...known, ...input, name: input.name || known?.name || "", addedAt: known?.addedAt ?? Date.now() };
   const farmers = [...state.settings.farmers.filter((f) => f.id !== input.id), farmer];
   await updateSettings({ farmers, farmerId: input.id, activeSince: Date.now() });
+  set({ entered: true });
   // Anything recorded before sign-in existed belongs to the first farmer who signs in.
   const records = [...state.records];
   await claimUnowned(records, input.id);
@@ -173,10 +177,12 @@ export async function signIn(input: { id: string; name: string; temporary?: bool
 /** Nothing is removed: the farmer's records stay on the phone under their ID until they are sent. */
 export async function signOut() {
   await updateSettings({ farmerId: "", activeSince: null });
+  set({ entered: false });
 }
 
 /** The farmer confirmed the phone is still in their hands. */
 export async function confirmStillMe() {
+  set({ entered: true });
   await updateSettings({ activeSince: Date.now() });
 }
 

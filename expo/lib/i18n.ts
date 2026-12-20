@@ -1,4 +1,4 @@
-import { useField, type Language } from "./field/store";
+import { getState, useField, type Language } from "./field/store";
 
 // To add a language: add it to `languages` and give it a column of text below.
 export const languages: { code: Language; name: string }[] = [
@@ -62,7 +62,7 @@ const en = {
   language: "Language",
   farmerId: "Farmer ID",
   farmerIdHint: "The ID you received from Bamboo Synergy Technology.",
-  farmerIdPlaceholder: "BST-XXXX-XXXX",
+  farmerIdPlaceholder: "7K9N4M2B",
   sending_section: "Sending",
   removeSent: "Remove sent files from this phone",
   removeSentAsk: "Remove everything already sent?",
@@ -105,7 +105,7 @@ const en = {
   signInFirst: "Sign in to start recording",
   onThisPhoneBefore: "Signed in on this phone before",
   newOnPhone: "New on this phone",
-  yourName: "Your name (stays on this phone)",
+  yourName: "Your name",
   yourNamePlaceholder: "Juan Dela Cruz",
   haveNoId: "I have no Farmer ID yet",
   haveId: "I have a Farmer ID",
@@ -143,6 +143,21 @@ const en = {
   earningsNote3: "Payment is for clumps that are planted and alive, and continues only while you take proper care of them.",
   earningsNote4: "The amount per clump is set by Bamboo Synergy Technology and can change.",
   earningsRateDefault: "This phone has not received the current amount per clump yet. It updates when the phone has internet.",
+  farmerIdRule: "Your ID has 8 letters and numbers. You find it in your Bamboo Synergy Technologies account.",
+  startContinue: "Continue as {name}",
+  startNotMe: "I am someone else",
+  netBackTitle: "Internet is back",
+  netBackBody: "{n} records are waiting on this phone. Send them to Bamboo Synergy Technology now?",
+  netBackData: "Photos and videos use mobile data.",
+  later: "Later",
+  sendingCount: "Sending {a} of {b}",
+  keepOpen: "Keep the app open until everything is sent.",
+  hide: "Hide",
+  sentAllTitle: "Everything is sent",
+  sentAllBody: "{n} records are now with Bamboo Synergy Technology.",
+  sentSomeTitle: "{s} sent, {l} still waiting",
+  alertsTitle: "Hear when internet is back",
+  alertsBody: "The phone can ring and vibrate when it finds internet, so you know when to send your records.",
   close: "Close",
 };
 
@@ -204,7 +219,7 @@ const fil: Record<Key, string> = {
   language: "Wika",
   farmerId: "Farmer ID",
   farmerIdHint: "Ang ID na natanggap mo mula sa Bamboo Synergy Technology.",
-  farmerIdPlaceholder: "BST-XXXX-XXXX",
+  farmerIdPlaceholder: "7K9N4M2B",
   sending_section: "Pagpapadala",
   removeSent: "Alisin sa telepono ang mga naipadala na",
   removeSentAsk: "Alisin ang lahat ng naipadala na?",
@@ -247,7 +262,7 @@ const fil: Record<Key, string> = {
   signInFirst: "Mag-sign in para makapagtala",
   onThisPhoneBefore: "Nag-sign in na dati sa teleponong ito",
   newOnPhone: "Bago sa teleponong ito",
-  yourName: "Pangalan mo (sa teleponong ito lang)",
+  yourName: "Pangalan mo",
   yourNamePlaceholder: "Juan Dela Cruz",
   haveNoId: "Wala pa akong Farmer ID",
   haveId: "May Farmer ID ako",
@@ -285,6 +300,21 @@ const fil: Record<Key, string> = {
   earningsNote3: "Ang bayad ay para sa mga kumpol na naitanim at buhay, at magpapatuloy lamang habang inaalagaan mo ang mga ito nang maayos.",
   earningsNote4: "Ang halaga kada kumpol ay itinatakda ng Bamboo Synergy Technology at maaaring magbago.",
   earningsRateDefault: "Hindi pa natatanggap ng teleponong ito ang kasalukuyang halaga kada kumpol. Mag-a-update ito kapag may internet ang telepono.",
+  farmerIdRule: "May 8 letra at numero ang iyong ID. Makikita mo ito sa iyong account sa Bamboo Synergy Technologies.",
+  startContinue: "Magpatuloy bilang {name}",
+  startNotMe: "Ibang tao ako",
+  netBackTitle: "May internet na ulit",
+  netBackBody: "{n} tala ang naghihintay sa teleponong ito. Ipadala na sa Bamboo Synergy Technology?",
+  netBackData: "Gumagamit ng mobile data ang mga litrato at video.",
+  later: "Mamaya",
+  sendingCount: "Ipinapadala ang {a} sa {b}",
+  keepOpen: "Panatilihing bukas ang app hanggang maipadala ang lahat.",
+  hide: "Itago",
+  sentAllTitle: "Naipadala na ang lahat",
+  sentAllBody: "{n} tala ang nasa Bamboo Synergy Technology na.",
+  sentSomeTitle: "{s} naipadala, {l} naghihintay pa",
+  alertsTitle: "Marinig kapag may internet na",
+  alertsBody: "Maaaring tumunog at mag-vibrate ang telepono kapag nakakita ito ng internet, para alam mo kung kailan ipapadala ang iyong mga tala.",
   close: "Isara",
 };
 
@@ -294,4 +324,9 @@ export function useT() {
   const { settings } = useField();
   const table = text[settings.language] ?? en;
   return (key: Key) => table[key] ?? en[key];
+}
+
+/** Text for places outside the screens, such as a notification, in the language the phone is set to. */
+export function tr(key: Key): string {
+  return (text[getState().settings.language] ?? en)[key] ?? en[key];
 }

@@ -2,7 +2,9 @@ import { useSyncExternalStore } from "react";
 import { AppState, Platform } from "react-native";
 
 import { mediaUri } from "./disk";
-import { rejectReason, waitingToSend, type GridUpdate } from "./rules";
+import { tr } from "../i18n";
+import { chime, ring } from "./alarm";
+import { connectionStep, rejectReason, waitingToSend, type GridUpdate } from "./rules";
 import { applyGrid, getState, gridCursor, patchRecord } from "./store";
 import type { FieldRecord, RejectReason } from "./types";
 
@@ -16,9 +18,19 @@ export type SyncPhase = "idle" | "sending" | "offline" | "serverNotReady" | "nee
 export interface SyncState {
   phase: SyncPhase;
   lastSuccess: number | null;
+  /** Whether the server answered the last time the phone looked. Null until the first look. */
+  online: boolean | null;
+  /** The "internet is back" question is open. */
+  ask: boolean;
+  /** The farmer is looking at the progress panel. */
+  watching: boolean;
+  /** While records go up: how many of this run are dealt with, and how much of the current one is up (0 to 1). */
+  progress: { done: number; total: number; part: number } | null;
+  /** How the last run the farmer started ended. */
+  result: { sent: number; left: number } | null;
 }
 
-let sync: SyncState = { phase: "idle", lastSuccess: null };
+let sync: SyncState = { phase: "idle", lastSuccess: null, online: null, ask: false, watching: false, progress: null, result: null };
 const listeners = new Set<() => void>();
 const subscribe = (l: () => void) => {
   listeners.add(l);
@@ -36,40 +48,76 @@ export function useSync(): SyncState {
 
 type Outcome = "sent" | "offline" | "serverNotReady" | "refused" | { rejected: RejectReason };
 
-async function upload(rec: FieldRecord, farmerId: string): Promise<Outcome> {
+/** One upload. Gives up only when nothing has moved for a minute, so a long video on a slow line still gets through. */
+function post(form: FormData, onPart: (part: number) => void): Promise<{ status: number; body: unknown }> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    let stall: ReturnType<typeof setTimeout>;
+    const alive = () => {
+      clearTimeout(stall);
+      stall = setTimeout(() => xhr.abort(), 60000);
+    };
+    const fail = () => {
+      clearTimeout(stall);
+      reject(new Error("network"));
+    };
+    xhr.open("POST", INTAKE_URL);
+    xhr.setRequestHeader("apikey", PUBLIC_KEY);
+    xhr.upload.onprogress = (e) => {
+      alive();
+      if (e.lengthComputable && e.total > 0) onPart(e.loaded / e.total);
+    };
+    xhr.onprogress = alive;
+    xhr.onload = () => {
+      clearTimeout(stall);
+      let body: unknown = null;
+      try {
+        body = JSON.parse(xhr.responseText);
+      } catch {
+        // An answer that is not JSON confirms nothing.
+      }
+      resolve({ status: xhr.status, body });
+    };
+    xhr.onerror = fail;
+    xhr.onabort = fail;
+    alive();
+    xhr.send(form);
+  });
+}
+
+async function upload(rec: FieldRecord, farmerId: string, onPart: (part: number) => void): Promise<Outcome> {
   const { mediaName, sync: _sync, sentAt: _sentAt, attempts: _attempts, ...payload } = rec;
   const { settings } = getState();
   const farmer = settings.farmers.find((f) => f.id === farmerId);
-  const form = new FormData();
-  // Each record goes out under the farmer who made it, whoever holds the phone now. No name or phone details are sent.
-  form.append("record", JSON.stringify({ ...payload, farmerId, farmerTemporary: farmer?.temporary === true, platform: Platform.OS }));
-  if (mediaName) {
-    const uri = mediaUri(mediaName);
-    if (Platform.OS === "web") {
-      const blob = await (await fetch(uri)).blob();
-      (form as unknown as { append(name: string, value: unknown, fileName: string): void }).append("file", blob, mediaName);
-    } else {
-      form.append("file", { uri, name: mediaName, type: rec.mime ?? "application/octet-stream" } as unknown as Blob);
-    }
-  }
-  const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), mediaName ? 300000 : 30000);
   try {
-    const res = await fetch(INTAKE_URL, { method: "POST", headers: { apikey: PUBLIC_KEY }, body: form, signal: abort.signal });
+    const form = new FormData();
+    // Each record goes out under the farmer who made it, whoever holds the phone now. No phone number or device ID is sent.
+    form.append(
+      "record",
+      JSON.stringify({ ...payload, farmerId, farmerName: farmer?.name || undefined, farmerTemporary: farmer?.temporary === true, platform: Platform.OS }),
+    );
+    if (mediaName) {
+      const uri = mediaUri(mediaName);
+      if (Platform.OS === "web") {
+        const blob = await (await fetch(uri)).blob();
+        (form as unknown as { append(name: string, value: unknown, fileName: string): void }).append("file", blob, mediaName);
+      } else {
+        form.append("file", { uri, name: mediaName, type: rec.mime ?? "application/octet-stream" } as unknown as Blob);
+      }
+    }
+    const res = await post(form, onPart);
     if (res.status === 404) return "serverNotReady";
-    const body = (await res.json().catch(() => null)) as { ok?: boolean; id?: string; reason?: unknown } | null;
+    const body = res.body as { ok?: boolean; id?: string; reason?: unknown } | null;
     if (res.status === 409) {
       // Another farmer's bamboo got there first. Only a clear answer about this exact record counts.
       const reason = rejectReason(body?.reason);
       return rec.kind === "spot" && reason && body?.id === rec.id ? { rejected: reason } : "refused";
     }
-    if (!res.ok) return "refused";
+    if (res.status < 200 || res.status >= 300) return "refused";
     // Only the server's own confirmation of this exact record counts as sent.
     return body?.ok === true && body.id === rec.id ? "sent" : "refused";
   } catch {
     return "offline";
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -102,63 +150,118 @@ async function pullGrid(farmerId: string): Promise<"ok" | "offline" | "serverNot
 }
 
 let running = false;
-/** Upload what is waiting, oldest first. A record is marked sent only after the server confirms it; nothing is ever removed here. */
-export async function runSync(): Promise<void> {
-  const { ready, records, settings } = getState();
-  if (running || !ready) return;
-  const waiting = waitingToSend(records);
+let again = false;
+// The farmer said yes to sending on this connection. Losing the connection ends it.
+let agreed = false;
+
+/**
+ * Look for the server: download what other farmers registered, then upload what is waiting, oldest first, when the farmer agreed.
+ * A record is marked sent only after the server confirms it; nothing is ever removed here.
+ */
+export async function runSync(force = false): Promise<void> {
+  const { ready, settings } = getState();
+  if (!ready) return;
+  if (running) {
+    // A look is under way: the farmer's own "send now" follows straight after it.
+    if (force) again = true;
+    return;
+  }
   const farmerId = settings.farmerId.trim();
   running = true;
   let end: SyncPhase = "idle";
+  let sent = 0;
+  let started = false;
   try {
     // First what others registered, so the phone blocks those cells as early as it can.
     const pulled = await pullGrid(farmerId);
-    if (!waiting.length) {
-      end = pulled === "offline" ? "offline" : "idle";
+    const waiting = waitingToSend(getState().records);
+    // "Online" means BST's server answered: only then is there anything to send to.
+    const online = pulled === "ok" || pulled === "refused";
+    const step = connectionStep(sync.online, agreed, online, waiting.length);
+    agreed = force ? pulled !== "offline" : step.agreed;
+    const ask = !force && (step.ask || (sync.ask && online && waiting.length > 0));
+    set({ online, ask });
+    if (step.ask && !force) ring(tr("netBackTitle"), tr("netBackBody").replace("{n}", String(waiting.length)));
+    if (pulled === "offline" || pulled === "serverNotReady") {
+      end = pulled;
       return;
     }
-    if (pulled === "offline") {
-      end = "offline";
-      return;
-    }
-    set({ phase: "sending" });
+    if (!waiting.length || !agreed) return;
+    started = true;
+    set({ phase: "sending", progress: { done: 0, total: waiting.length, part: 0 }, result: null });
     let sentSpot = false;
+    let done = 0;
+    let shown = 0;
     for (const rec of waiting) {
       if (!rec.farmerId) {
         // Recorded before anyone signed in: it waits for the first farmer to sign in.
         end = "needsFarmerId";
+        set({ progress: { done: ++done, total: waiting.length, part: 0 } });
         continue;
       }
-      const outcome = await upload(rec, rec.farmerId);
+      const outcome = await upload(rec, rec.farmerId, (part) => {
+        // A few updates a second are enough for the bar.
+        if (Date.now() - shown < 250) return;
+        shown = Date.now();
+        set({ progress: { done, total: waiting.length, part } });
+      });
       if (typeof outcome === "object") {
         await patchRecord(rec.id, { sync: "rejected", rejectReason: outcome.rejected, attempts: rec.attempts + 1 });
         sentSpot = true;
-        continue;
-      }
-      if (outcome === "sent") {
+      } else if (outcome === "sent") {
         await patchRecord(rec.id, { sync: "sent", sentAt: Date.now() });
         set({ lastSuccess: Date.now() });
+        sent++;
         if (rec.kind === "spot") sentSpot = true;
-        continue;
-      }
-      if (outcome === "refused") {
+      } else if (outcome === "refused") {
         await patchRecord(rec.id, { attempts: rec.attempts + 1 });
         end = "refused";
-        continue;
+      } else {
+        end = outcome;
+        break;
       }
-      end = outcome;
-      break;
+      set({ progress: { done: ++done, total: waiting.length, part: 0 } });
     }
     // Pick up at once whatever the server now holds, including the spots it just turned down.
     if (sentSpot) await pullGrid(farmerId);
   } finally {
     running = false;
-    set({ phase: end });
+    if (end === "offline") {
+      agreed = false;
+      set({ online: false });
+    }
+    if (started) {
+      const left = waitingToSend(getState().records).length;
+      set({ phase: end, progress: null, result: { sent, left } });
+      // Only a send the farmer started rings when it is done; a single spot going up by itself stays quiet.
+      if (force && sent && !left) chime(tr("sentAllTitle"), tr("sentAllBody").replace("{n}", String(sent)));
+    } else {
+      set({ phase: end });
+    }
+    if (again) {
+      again = false;
+      void runSync(true);
+    }
   }
 }
 
+/** The farmer asked to send: from the "internet is back" question or a Send now button. Opens the progress panel. */
+export function sendNow() {
+  set({ ask: false, watching: true, result: null });
+  void runSync(true);
+}
+
+/** "Later": nothing is sent until the farmer asks, or the phone finds the server again after losing it. */
+export function later() {
+  set({ ask: false });
+}
+
+export function closeSyncPanel() {
+  set({ watching: false, result: null });
+}
+
 let started = false;
-/** Try again whenever the app comes to the front and every 45 seconds while it is open. */
+/** Look for the server when the app comes to the front and every 45 seconds; every 15 seconds while records wait with no connection. */
 export function startAutoSync() {
   if (started) return;
   started = true;
@@ -166,5 +269,10 @@ export function startAutoSync() {
   AppState.addEventListener("change", (s) => {
     if (s === "active") runSync();
   });
-  setInterval(runSync, 45000);
+  let beat = 0;
+  setInterval(() => {
+    beat++;
+    const eager = sync.online !== true && waitingToSend(getState().records).length > 0;
+    if (eager || beat % 3 === 0) runSync();
+  }, 15000);
 }

@@ -34,7 +34,7 @@ describe("several farmers on one phone", () => {
   });
 
   test("Farmer IDs are stored without spaces and in capitals", () => {
-    expect(normaliseFarmerId(" bst-12 34 ")).toBe("BST-1234");
+    expect(normaliseFarmerId(" bst-12 34 ")).toBe("BST1234");
   });
 
   test("a farmer without an ID gets a temporary one made on the phone", () => {

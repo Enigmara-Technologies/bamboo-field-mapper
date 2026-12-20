@@ -43,12 +43,22 @@
           "photosPermission": false
         }
       ],
-      "@rnmapbox/maps"
+      "@rnmapbox/maps",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/icon-android.png",
+          "imageWidth": 260,
+          "resizeMode": "contain",
+          "backgroundColor": "#0d1e13"
+        }
+      ]
     ],
     "android": {
       "package": "app.pacb44ef1b9eb4e74aec29144de6cf9b2",
       "adaptiveIcon": {
-        "foregroundImage": "./assets/icon.png"
+        "foregroundImage": "./assets/icon-android.png",
+        "backgroundColor": "#0d1e13"
       }
     }
   }

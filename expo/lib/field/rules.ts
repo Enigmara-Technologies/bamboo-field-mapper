@@ -185,9 +185,20 @@ export function validMonths(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 600;
 }
 
-/** A Farmer ID as it is stored and sent: no spaces, capital letters. */
+/**
+ * BST gives every user an ID of 8 capital letters and digits, without the letters that are easy to misread (I, L, O, U).
+ * Typed IDs are cleaned the way people write them: spaces and dashes dropped, O read as 0, I and L read as 1.
+ */
+export const FARMER_ID_LENGTH = 8;
 export function normaliseFarmerId(raw: string): string {
-  return raw.replace(/\s+/g, "").toUpperCase();
+  return raw.replace(/[\s-]+/g, "").toUpperCase().replace(/O/g, "0").replace(/[IL]/g, "1");
+}
+export function validFarmerId(id: string): boolean {
+  return /^[0-9A-HJKMNP-TV-Z]{8}$/.test(id);
+}
+/** An ID in the groups people read out: 7K9N 4M2B. IDs of another shape are shown as they are. */
+export function groupFarmerId(id: string): string {
+  return validFarmerId(id) ? `${id.slice(0, 4)} ${id.slice(4)}` : id;
 }
 
 /** An ID made on the phone for a farmer who has none yet. The server links it to the real farmer later. */
@@ -243,4 +254,22 @@ export function farmerStats(value: unknown, now: number): FarmerStats | null {
   if (v.status !== "active" && v.status !== "pending" && v.status !== "unknown") return null;
   const count = (n: unknown) => (typeof n === "number" && Number.isInteger(n) && n >= 0 ? n : 0);
   return { status: v.status, registered: count(v.clumps?.registered), approved: count(v.clumps?.approved), at: now };
+}
+
+/**
+ * What happens to sending when the phone looks for the server. Records go out only after the farmer agreed;
+ * when a connection appears and records are waiting, the phone asks. With nothing waiting, later records go out by themselves.
+ * `was` is null until the first look after the app opened.
+ */
+export function connectionStep(was: boolean | null, agreed: boolean, online: boolean, waiting: number): { agreed: boolean; ask: boolean } {
+  if (!online) return { agreed: false, ask: false };
+  if (was === true) return { agreed, ask: false };
+  return waiting > 0 ? { agreed: false, ask: true } : { agreed: true, ask: false };
+}
+
+/** How far a send has come, 0 to 100: records confirmed by the server plus the part of the one going up now. */
+export function sendPercent(done: number, total: number, part: number): number {
+  if (total <= 0) return 100;
+  const p = Math.min(1, Math.max(0, part));
+  return Math.min(100, Math.max(0, Math.floor(((done + (done < total ? p : 0)) / total) * 100)));
 }

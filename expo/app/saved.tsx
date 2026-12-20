@@ -8,9 +8,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ConfirmDelete } from "@/components/field/ConfirmDelete";
 import { Text } from "@/components/ui/Text";
 import { mediaUri } from "@/lib/field/disk";
-import { farmerRecords, groupCell, waitingToSend } from "@/lib/field/rules";
+import { farmerRecords, groupCell, sendPercent, waitingToSend } from "@/lib/field/rules";
 import { deleteRecords, useField } from "@/lib/field/store";
-import { runSync, useSync } from "@/lib/field/sync";
+import { sendNow, useSync } from "@/lib/field/sync";
 import type { FieldRecord } from "@/lib/field/types";
 import { useT } from "@/lib/i18n";
 import { symbolProps } from "@/lib/symbols";
@@ -20,7 +20,8 @@ const icons = { spot: "leaf.fill", photo: "camera.fill", video: "video.fill", no
 
 export function SyncLine() {
   const t = useT();
-  const { phase } = useSync();
+  const { phase, progress } = useSync();
+  if (progress) return <SendBar />;
   const message =
     phase === "sending" ? t("sending")
     : phase === "offline" ? t("offline")
@@ -29,6 +30,27 @@ export function SyncLine() {
     : phase === "refused" ? t("refused")
     : null;
   return message ? <Text className="mt-stack text-[15px] leading-[21px] text-muted-foreground">{message}</Text> : null;
+}
+
+/** How far the send has come: records dealt with out of this run, and a bar that also moves while a large video goes up. */
+export function SendBar() {
+  const t = useT();
+  const { progress } = useSync();
+  if (!progress) return null;
+  const percent = sendPercent(progress.done, progress.total, progress.part);
+  return (
+    <View className="mt-item" accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: percent }}>
+      <View className="flex-row items-baseline justify-between">
+        <Text className="text-[17px] font-semibold text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
+          {t("sendingCount").replace("{a}", String(Math.min(progress.done + 1, progress.total))).replace("{b}", String(progress.total))}
+        </Text>
+        <Text className="text-[17px] font-bold text-primary" style={{ fontVariant: ["tabular-nums"] }}>{percent}%</Text>
+      </View>
+      <View className="mt-stack h-[12px] overflow-hidden rounded-full bg-secondary">
+        <View className="h-[12px] rounded-full bg-primary" style={{ width: `${percent}%` }} />
+      </View>
+    </View>
+  );
 }
 
 export default function SavedScreen() {
@@ -66,7 +88,7 @@ export default function SavedScreen() {
               {others}
               <SyncLine />
               {waiting || othersWaiting ? (
-                <Pressable accessibilityRole="button" disabled={phase === "sending"} onPress={() => runSync()} className="mt-item min-h-[56px] flex-row items-center justify-center gap-stack rounded-control bg-primary px-4 active:opacity-80">
+                <Pressable accessibilityRole="button" disabled={phase === "sending"} onPress={sendNow} className="mt-item min-h-[56px] flex-row items-center justify-center gap-stack rounded-control bg-primary px-4 active:opacity-80">
                   <SymbolView {...symbolProps("icloud.and.arrow.up")} size={22} tintColor={c.primaryForeground} />
                   <Text className="text-[17px] font-bold text-primary-foreground">{phase === "sending" ? t("sending") : t("sendNow")}</Text>
                 </Pressable>

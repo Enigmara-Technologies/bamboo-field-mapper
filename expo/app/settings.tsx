@@ -8,9 +8,9 @@ import { ConfirmDelete } from "@/components/field/ConfirmDelete";
 import { FarmerSheet } from "@/components/field/FarmerSheet";
 import { Text } from "@/components/ui/Text";
 import { useToast } from "@/components/ui/Toast";
-import { sentRecords, waitingToSend } from "@/lib/field/rules";
+import { groupFarmerId, sentRecords, waitingToSend } from "@/lib/field/rules";
 import { activeFarmer, deleteRecords, updateSettings, useField } from "@/lib/field/store";
-import { runSync, useSync } from "@/lib/field/sync";
+import { sendNow, useSync } from "@/lib/field/sync";
 import { languages, useT } from "@/lib/i18n";
 import { symbolProps } from "@/lib/symbols";
 import { useThemeColors } from "@/lib/theme";
@@ -66,8 +66,8 @@ export default function SettingsScreen() {
         <Pressable accessibilityRole="button" onPress={() => setFarmerOpen(true)} className="min-h-[64px] flex-row items-center gap-item rounded-card bg-card px-inset py-stack active:bg-secondary">
           <SymbolView {...symbolProps("person.fill")} size={22} tintColor={c.foreground} />
           <View className="flex-1">
-            <Text className="text-[17px] font-semibold text-foreground">{farmer ? farmer.name || farmer.id : t("signIn")}</Text>
-            {farmer?.name ? <Text className="text-[13px] text-muted-foreground">{farmer.id}</Text> : null}
+            <Text className="text-[17px] font-semibold text-foreground">{farmer ? farmer.name || groupFarmerId(farmer.id) : t("signIn")}</Text>
+            {farmer?.name ? <Text className="text-[13px] text-muted-foreground">{groupFarmerId(farmer.id)}</Text> : null}
           </View>
           <SymbolView {...symbolProps("chevron.right")} size={18} tintColor={c.mutedForeground} />
         </Pressable>
@@ -95,7 +95,7 @@ export default function SettingsScreen() {
         <Text className="text-[17px] font-semibold text-foreground">{waiting ? `${waiting} ${t("waiting").toLowerCase()}` : t("allSent")}</Text>
         <SyncLine />
         {waiting ? (
-          <Pressable accessibilityRole="button" disabled={phase === "sending"} onPress={() => runSync()} className="mt-item min-h-[56px] items-center justify-center rounded-control bg-primary px-4 active:opacity-80">
+          <Pressable accessibilityRole="button" disabled={phase === "sending"} onPress={sendNow} className="mt-item min-h-[56px] items-center justify-center rounded-control bg-primary px-4 active:opacity-80">
             <Text className="text-[17px] font-bold text-primary-foreground">{phase === "sending" ? t("sending") : t("sendNow")}</Text>
           </Pressable>
         ) : null}
