@@ -1,0 +1,35 @@
+{
+  "configVersion": 0,
+  "apple": {
+    "info": {
+      "en-US": {
+        "title": "BST Field: Location Notes",
+        "subtitle": "Photos, Places and Saved Spots",
+        "description": "Keep your field work organized in one simple app.\n\nBST Field helps you capture what you find out in the world. Attach photos from your library, work with your current location, and keep everything you want to revisit in a saved list.\n\nStay on top of what matters with notifications, and get to your key actions faster with quick actions from the home screen.\n\nThe interface is clean and responsive, with smooth animations and haptic feedback that make everyday use feel natural.\n\nBST Field is built by Bamboo Synergy Technology.",
+        "keywords": [
+          "map",
+          "gps",
+          "camera",
+          "geotag",
+          "survey",
+          "inspection",
+          "outdoor",
+          "bookmark",
+          "favorites",
+          "reminder",
+          "image"
+        ],
+        "promoText": ""
+      }
+    }
+  },
+  "play": {
+    "info": {
+      "en-US": {
+        "title": "BST Field",
+        "shortDescription": "Save places and photos from the field, with location and reminders.",
+        "fullDescription": "BST Field is a simple companion for work done away from the desk. It helps you capture places, add photos, and keep the spots you care about in one tidy list.\n\nUse your device location to anchor what you find to where you found it. Pick photos from your gallery to add visual context, then save entries so they are easy to return to later.\n\nReminders arrive as notifications, so follow-ups are less likely to slip. Quick actions from the home screen let you jump straight to the tasks you use most.\n\nThe layout is clean and easy to read outdoors or on the move. Smooth animations and subtle haptic feedback make each interaction feel responsive.\n\nA dedicated saved screen gathers your entries together, and a settings screen keeps preferences within reach.\n\nThe app is developed by Bamboo Synergy Technology, a team focused on practical mobile tools. Whether you are surveying a site, noting locations, or collecting reference images, this tool keeps the essentials close and your records organized."
+      }
+    }
+  }
+}
