@@ -7,7 +7,11 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "scheme": "pacb44ef1b9eb4e74aec29144de6cf9b2",
-    "platforms": ["ios", "android", "web"],
+    "platforms": [
+      "ios",
+      "android",
+      "web"
+    ],
     "ios": {
       "supportsTablet": false,
       "requireFullScreen": true,
@@ -38,7 +42,8 @@
           "microphonePermission": "BST Field records sound when you film a video of your land.",
           "photosPermission": false
         }
-      ]
+      ],
+      "@rnmapbox/maps"
     ],
     "android": {
       "package": "app.pacb44ef1b9eb4e74aec29144de6cf9b2",
