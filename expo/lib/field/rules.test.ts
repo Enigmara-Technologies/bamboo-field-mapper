@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { cellAt, cellCentre, cellsAround } from "./h3";
+import { cellAt, cellCentre, cellsAround, geodeCellAt } from "./h3";
 import { canRegister, deleteFlow, gpsQuality, offlineMapPlan, latLngAt, metresFrom, newId, sentRecords, waitingToSend } from "./rules";
 import type { FieldRecord } from "./types";
 
@@ -35,20 +35,21 @@ describe("sending and clearing", () => {
 });
 
 describe("Geode grid", () => {
-  test("cells are H3 resolution 14", () => {
+  test("the drawn Geode grid is H3 resolution 14, planting points are resolution 15", () => {
+    expect(geodeCellAt(13.0, 121.0).startsWith("8e")).toBe(true);
     const cell = cellAt(13.0, 121.0);
     expect(cell.length).toBe(15);
-    expect(cell.startsWith("8e")).toBe(true);
+    expect(cell.startsWith("8f")).toBe(true);
   });
-  test("a point 1 m from a cell centre is in that cell; 10 m away is not", () => {
+  test("a point 30 cm from a planting point is that point; 10 m away is not", () => {
     const cell = cellAt(13.0, 121.0);
     const c = cellCentre(cell);
-    const near = latLngAt(c, 0.5, 0.5);
+    const near = latLngAt(c, 0.2, 0.2);
     const far = latLngAt(c, 10, 0);
     expect(cellAt(near.lat, near.lng)).toBe(cell);
     expect(cellAt(far.lat, far.lng)).not.toBe(cell);
   });
-  test("neighbouring cells are about 2 to 3 m apart", () => {
+  test("neighbouring planting points are about 1 m apart", () => {
     const cell = cellAt(13.0, 121.0);
     const c = cellCentre(cell);
     const ring = cellsAround(cell, 1);
@@ -57,8 +58,8 @@ describe("Geode grid", () => {
       const p = cellCentre(n.cell);
       const d = metresFrom(c, p.lat, p.lng);
       const dist = Math.hypot(d.east, d.north);
-      expect(dist).toBeGreaterThan(1.5);
-      expect(dist).toBeLessThan(4);
+      expect(dist).toBeGreaterThan(0.6);
+      expect(dist).toBeLessThan(1.5);
     }
   });
 });

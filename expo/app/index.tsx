@@ -8,7 +8,7 @@ import { FieldMap } from "@/components/field/FieldMap";
 import { Input } from "@/components/ui/Input";
 import { Text } from "@/components/ui/Text";
 import { useToast } from "@/components/ui/Toast";
-import { blockFor, cellAt, cellCentre, cellStepM, nearestBambooM, ringsWithin } from "@/lib/field/h3";
+import { bambooIndex, blockFor, cellAt, cellCentre, cellStepM, freeCellNear } from "@/lib/field/h3";
 import { ImagePicker } from "@/lib/field/native";
 import { canRegister, gpsQuality, groupCell, MIN_ACCURACY_M, myCells, waitingToSend } from "@/lib/field/rules";
 import { addRecord, useField, type NewRecord } from "@/lib/field/store";
@@ -38,6 +38,7 @@ export default function WalkScreen() {
   const under = fix ? cellAt(fix.lat, fix.lng) : null;
   const cell = chosen ?? under;
   const marked = useMemo(() => myCells(records), [records]);
+  const bamboo = useMemo(() => bambooIndex(marked, taken), [marked, taken]);
   const waiting = waitingToSend(records).length;
   const quality = gpsQuality(fix?.accuracyM ?? null);
   const isMarked = cell ? marked.has(cell) : false;
@@ -45,10 +46,10 @@ export default function WalkScreen() {
   const sure = canRegister(fix?.accuracyM ?? null);
   const tooWeak = t("gpsTooWeak").replace("{m}", String(MIN_ACCURACY_M));
   // A bamboo may not go where anyone already registered one, nor closer to one than the planting distance.
-  const block = useMemo(() => (cell ? blockFor(cell, marked, taken, minSpacingM) : null), [cell, marked, taken, minSpacingM]);
+  const block = useMemo(() => (cell ? blockFor(cell, bamboo, minSpacingM) : null), [cell, bamboo, minSpacingM]);
   const nearest = useMemo(
-    () => (cell ? nearestBambooM(cell, marked, taken, ringsWithin(cell, minSpacingM + cellStepM(cell) * 2)) : null),
-    [cell, marked, taken, minSpacingM],
+    () => (cell ? bamboo.nearestM(cell, minSpacingM + cellStepM(cell) * 3) : null),
+    [cell, bamboo, minSpacingM],
   );
   const metres = (d: number) => (Math.floor(d * 10) / 10).toFixed(1);
   const blockText =
@@ -66,7 +67,7 @@ export default function WalkScreen() {
       return;
     }
     if (kind === "spot") {
-      const blocked = blockFor(cell, marked, taken, minSpacingM);
+      const blocked = blockFor(cell, bamboo, minSpacingM);
       if (blocked) {
         if (blockText) toast.show({ message: blockText });
         return;
@@ -136,13 +137,14 @@ export default function WalkScreen() {
             following={!moved}
             onMoved={() => setMoved(true)}
             selected={cell}
-            marked={marked}
-            taken={taken}
+            bamboo={bamboo}
             minSpacingM={minSpacingM}
             label={t("walk")}
             onSelect={(next) => {
               tick();
-              setChosen(next === under ? null : next);
+              // A tap just inside a bamboo's circle lands on the closest point that keeps the distance.
+              const free = freeCellNear(next, bamboo, minSpacingM);
+              setChosen(free === under ? null : free);
             }}
           />
         ) : (

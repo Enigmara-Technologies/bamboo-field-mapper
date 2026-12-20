@@ -4,7 +4,7 @@ export type RecordKind = "spot" | "photo" | "video" | "note";
 export interface FieldRecord {
   id: string;
   kind: RecordKind;
-  /** Geode Protocol planting cell (H3 resolution 14). */
+  /** The planting point: an H3 resolution 15 cell (resolution 14 in records made before the finer grid). */
   cell: string;
   resolution: number;
   cellLat: number;

@@ -1,7 +1,9 @@
 import type { FieldRecord, RejectReason, SharedGrid } from "./types";
 
-/** Geode Protocol planting cell resolution: one bamboo clump per H3 resolution-14 cell. */
+/** The Geode Protocol grid drawn on the map: H3 resolution 14. */
 export const GEODE_RES = 14;
+/** Bamboo points and everything recorded sit on the finer H3 resolution 15 grid (about 1 m), so the planting distance can be kept closely everywhere. */
+export const PLANT_RES = 15;
 
 /** Random version-4 UUID. The phone has no global crypto; ids only need to be unique per record. */
 export function newId(random: () => number = Math.random): string {
@@ -130,13 +132,6 @@ export function spotBlock(input: { mine: boolean; taken: boolean; nearestM: numb
   if (input.taken) return { reason: "taken" };
   if (input.nearestM != null && input.nearestM < input.minSpacingM) return { reason: "tooClose", distanceM: input.nearestM };
   return null;
-}
-
-/** The closest distance the grid offers that still keeps the planting distance: where the next bamboo should go. */
-export function bestSpacing(gridDistancesM: number[], minSpacingM: number): number | null {
-  let best: number | null = null;
-  for (const d of gridDistancesM) if (d >= minSpacingM && (best == null || d < best)) best = d;
-  return best;
 }
 
 export interface GridUpdate {

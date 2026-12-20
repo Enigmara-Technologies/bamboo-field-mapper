@@ -1,16 +1,21 @@
 import { describe, expect, test } from "bun:test";
-import { gridDisk } from "h3-js";
+import { getResolution, gridDisk } from "h3-js";
 
-import { blockFor, cellAt, cellDistanceM, cellStates } from "./h3";
-import { DEFAULT_MIN_SPACING_M, mergeGrid, myCells, rejectReason, spotBlock, validSpacing } from "./rules";
+import { bambooIndex, blockFor, cellAt, cellDistanceM, freeCellNear, geodeCellAt } from "./h3";
+import { DEFAULT_MIN_SPACING_M, mergeGrid, PLANT_RES, myCells, rejectReason, spotBlock, validSpacing } from "./rules";
 import type { FieldRecord, SharedGrid } from "./types";
 
 const none = new Set<string>();
-const places: [number, number][] = [[7.2, 125.4], [16.4, 120.6], [0.1, 30], [-6.2, 106.8]];
+const places: [number, number][] = [[7.2, 125.4], [16.4, 120.6], [18.5, 121.9], [0.1, 30], [-6.2, 106.8], [-13.9, 33.8]];
 
 describe("planting distance", () => {
   test("the default is 5.5 metres", () => {
     expect(DEFAULT_MIN_SPACING_M).toBe(5.5);
+  });
+
+  test("bamboo points sit on the resolution 15 grid", () => {
+    expect(PLANT_RES).toBe(15);
+    expect(getResolution(cellAt(7.2, 125.4))).toBe(15);
   });
 
   test("exactly the distance is allowed, anything under it is not", () => {
@@ -19,14 +24,14 @@ describe("planting distance", () => {
     expect(spotBlock({ mine: false, taken: false, nearestM: null, minSpacingM: 5.5 })).toBeNull();
   });
 
-  test("no cell closer than 5.5 m to a bamboo is ever allowed, whoever registered it", () => {
+  test("no point closer than 5.5 m to a bamboo is ever allowed, whoever registered it", () => {
     for (const [lat, lng] of places) {
       const bamboo = cellAt(lat, lng);
-      for (const [mine, taken] of [[new Set([bamboo]), none], [none, new Set([bamboo])]] as const) {
+      for (const index of [bambooIndex(new Set([bamboo]), none), bambooIndex(none, new Set([bamboo]))]) {
         let allowed = 0;
-        for (const cell of gridDisk(bamboo, 8)) {
-          const block = blockFor(cell, mine, taken, 5.5);
-          if (cell === bamboo) expect(block?.reason).toBe(mine.size ? "mine" : "taken");
+        for (const cell of gridDisk(bamboo, 12)) {
+          const block = blockFor(cell, index, 5.5);
+          if (cell === bamboo) expect(block?.reason).toBe(index.mine.size ? "mine" : "taken");
           else if (cellDistanceM(cell, bamboo) < 5.5) expect(block?.reason).toBe("tooClose");
           else {
             expect(block).toBeNull();
@@ -38,30 +43,58 @@ describe("planting distance", () => {
     }
   });
 
-  test("the distance follows what the server sets", () => {
-    const bamboo = cellAt(7.2, 125.4);
-    const neighbour = gridDisk(bamboo, 1).find((c) => c !== bamboo) as string;
-    expect(blockFor(neighbour, none, new Set([bamboo]), 5.5)?.reason).toBe("tooClose");
-    expect(blockFor(neighbour, none, new Set([bamboo]), 2)).toBeNull();
-    const far = gridDisk(bamboo, 3).find((c) => cellDistanceM(c, bamboo) > 7 && cellDistanceM(c, bamboo) < 9) as string;
-    expect(blockFor(far, none, new Set([bamboo]), 5.5)).toBeNull();
-    expect(blockFor(far, none, new Set([bamboo]), 10)?.reason).toBe("tooClose");
-  });
-
-  test("the map points to the nearest allowed cells and never to a blocked one", () => {
+  test("everywhere, the closest allowed point is between 5.5 and 5.7 m from the bamboo", () => {
     for (const [lat, lng] of places) {
       const bamboo = cellAt(lat, lng);
-      const cells = gridDisk(bamboo, 8);
-      const states = cellStates(cells, none, new Set([bamboo]), 5.5);
-      const next = cells.filter((c) => states.get(c) === "next");
-      expect(states.get(bamboo)).toBe("taken");
-      expect(next.length).toBeGreaterThan(0);
-      for (const c of next) {
-        expect(cellDistanceM(c, bamboo)).toBeGreaterThanOrEqual(5.5);
-        expect(cellDistanceM(c, bamboo)).toBeLessThan(7.2);
-      }
-      for (const c of cells) if (c !== bamboo && cellDistanceM(c, bamboo) < 5.5) expect(states.get(c)).toBe("tooClose");
+      const index = bambooIndex(none, new Set([bamboo]));
+      const allowed = gridDisk(bamboo, 12).filter((c) => !blockFor(c, index, 5.5)).map((c) => cellDistanceM(c, bamboo));
+      const closest = Math.min(...allowed);
+      expect(closest).toBeGreaterThanOrEqual(5.5);
+      expect(closest).toBeLessThan(5.7);
     }
+  });
+
+  test("a bamboo registered on the older resolution 14 grid keeps its distance too", () => {
+    const old = geodeCellAt(7.2, 125.4);
+    const index = bambooIndex(none, new Set([old]));
+    for (const cell of gridDisk(cellAt(7.2, 125.4), 12)) {
+      if (cellDistanceM(cell, old) < 5.5) expect(blockFor(cell, index, 5.5)?.reason).toBe("tooClose");
+      else expect(blockFor(cell, index, 5.5)).toBeNull();
+    }
+  });
+
+  test("the distance follows what the server sets", () => {
+    const bamboo = cellAt(7.2, 125.4);
+    const index = bambooIndex(none, new Set([bamboo]));
+    const at = (from: number, to: number) => gridDisk(bamboo, 14).find((c) => cellDistanceM(c, bamboo) > from && cellDistanceM(c, bamboo) < to) as string;
+    expect(blockFor(at(2.5, 3.5), index, 5.5)?.reason).toBe("tooClose");
+    expect(blockFor(at(2.5, 3.5), index, 2)).toBeNull();
+    expect(blockFor(at(7, 9), index, 5.5)).toBeNull();
+    expect(blockFor(at(7, 9), index, 10)?.reason).toBe("tooClose");
+  });
+
+  test("a tap just inside the circle moves to an allowed point; a tap well inside is refused where it is", () => {
+    const bamboo = cellAt(7.2, 125.4);
+    const index = bambooIndex(none, new Set([bamboo]));
+    const disk = gridDisk(bamboo, 12);
+    const edge = disk.find((c) => cellDistanceM(c, bamboo) > 4.8 && cellDistanceM(c, bamboo) < 5.4) as string;
+    const moved = freeCellNear(edge, index, 5.5);
+    expect(moved).not.toBe(edge);
+    expect(blockFor(moved, index, 5.5)).toBeNull();
+    expect(cellDistanceM(moved, edge)).toBeLessThan(2.1);
+    const inside = disk.find((c) => cellDistanceM(c, bamboo) > 1.5 && cellDistanceM(c, bamboo) < 2.5) as string;
+    expect(freeCellNear(inside, index, 5.5)).toBe(inside);
+    const free = disk.find((c) => cellDistanceM(c, bamboo) > 7) as string;
+    expect(freeCellNear(free, index, 5.5)).toBe(free);
+  });
+
+  test("bamboo is found by place, with its distance", () => {
+    const a = cellAt(7.2, 125.4);
+    const b = gridDisk(a, 40).find((c) => cellDistanceM(c, a) > 30) as string;
+    const index = bambooIndex(new Set([a]), new Set([b]));
+    expect(index.near(7.2, 125.4, 10).map((x) => x.cell)).toEqual([a]);
+    expect(index.near(7.2, 125.4, 45).map((x) => x.cell).sort()).toEqual([a, b].sort());
+    expect(index.near(7.2, 125.4, 10)[0]?.mine).toBe(true);
   });
 });
 

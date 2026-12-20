@@ -2,7 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useSyncExternalStore } from "react";
 
 import { keepMedia, loadAll, loadGrid, removeRecord, saveGrid, saveRecord } from "./disk";
-import { DEFAULT_MIN_SPACING_M, GEODE_RES, mergeGrid, newId, validSpacing, type GridUpdate } from "./rules";
+import { DEFAULT_MIN_SPACING_M, mergeGrid, newId, PLANT_RES, validSpacing, type GridUpdate } from "./rules";
 import type { FieldRecord, RecordKind, SharedGrid } from "./types";
 
 export type Language = "en" | "fil";
@@ -115,7 +115,7 @@ export interface NewRecord {
 export async function addRecord(input: NewRecord): Promise<FieldRecord> {
   const { media, ...rest } = input;
   const id = newId();
-  const rec: FieldRecord = { ...rest, id, resolution: GEODE_RES, createdAt: Date.now(), sync: "waiting", attempts: 0 };
+  const rec: FieldRecord = { ...rest, id, resolution: PLANT_RES, createdAt: Date.now(), sync: "waiting", attempts: 0 };
   if (media) {
     rec.mediaName = `${id}.${media.extension}`;
     rec.mime = media.mime;

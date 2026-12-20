@@ -1,6 +1,6 @@
 import type * as H3 from "h3-js";
 
-import { bestSpacing, distanceM, GEODE_RES, spotBlock, type SpotBlock } from "./rules";
+import { distanceM, GEODE_RES, PLANT_RES, spotBlock, type SpotBlock } from "./rules";
 
 // h3-js builds a UTF-16 decoder at load. Where the phone's TextDecoder lacks that encoding the load would throw,
 // so hide TextDecoder for the load only; h3-js then uses its own decoding.
@@ -19,7 +19,13 @@ if (hide) g.TextDecoder = undefined;
 const h3: typeof H3 = require("h3-js");
 if (hide) g.TextDecoder = NativeDecoder;
 
+/** The planting point (H3 resolution 15) a position falls in. */
 export function cellAt(lat: number, lng: number): string {
+  return h3.latLngToCell(lat, lng, PLANT_RES);
+}
+
+/** The Geode grid cell (H3 resolution 14) a position falls in: what the map draws. */
+export function geodeCellAt(lat: number, lng: number): string {
   return h3.latLngToCell(lat, lng, GEODE_RES);
 }
 
@@ -56,57 +62,102 @@ export function cellStepM(cell: string): number {
   return step;
 }
 
-/** How many rings of cells around a cell must be searched to be sure of finding every cell centre within `metres`. */
-export function ringsWithin(cell: string, metres: number): number {
-  return Math.min(40, Math.max(1, Math.ceil(metres / (cellStepM(cell) * 0.8))));
+const BUCKET_RES = 12;
+
+export interface Bamboo {
+  cell: string;
+  lat: number;
+  lng: number;
+  mine: boolean;
 }
 
-/** Distance to the nearest bamboo cell of any farmer within `rings` cells, the cell itself left out. */
-export function nearestBambooM(cell: string, mine: Set<string>, taken: Set<string>, rings: number): number | null {
-  let nearest: number | null = null;
-  for (const n of h3.gridDisk(cell, rings)) {
-    if (n === cell || (!mine.has(n) && !taken.has(n))) continue;
-    const d = cellDistanceM(cell, n);
-    if (nearest == null || d < nearest) nearest = d;
-  }
-  return nearest;
+/** Every bamboo the phone knows of, the farmer's own and other farmers', findable by place. */
+export interface BambooIndex {
+  mine: Set<string>;
+  taken: Set<string>;
+  /** Bamboo whose cell centre is within `metres` of a position. */
+  near(lat: number, lng: number, metres: number): (Bamboo & { distanceM: number })[];
+  /** Distance from a cell's centre to the nearest other bamboo within `upToM`, or null when there is none. */
+  nearestM(cell: string, upToM: number): number | null;
+}
+
+/**
+ * Bamboo is looked up by the distance between cell centres, whatever resolution a cell was registered at,
+ * so spots registered on the older resolution 14 grid keep their distance too.
+ */
+export function bambooIndex(mine: Set<string>, taken: Set<string>): BambooIndex {
+  const buckets = new Map<string, string[]>();
+  const add = (cell: string) => {
+    let bucket: string;
+    try {
+      bucket = h3.getResolution(cell) > BUCKET_RES ? h3.cellToParent(cell, BUCKET_RES) : h3.latLngToCell(...h3.cellToLatLng(cell), BUCKET_RES);
+    } catch {
+      return;
+    }
+    const list = buckets.get(bucket);
+    if (list) list.push(cell);
+    else buckets.set(bucket, [cell]);
+  };
+  for (const c of mine) add(c);
+  for (const c of taken) if (!mine.has(c)) add(c);
+
+  const near: BambooIndex["near"] = (lat, lng, metres) => {
+    const out: (Bamboo & { distanceM: number })[] = [];
+    if (!buckets.size) return out;
+    const home = h3.latLngToCell(lat, lng, BUCKET_RES);
+    // One ring more than the distance needs: a cell's centre can lie just outside its parent's outline.
+    const rings = Math.min(40, Math.ceil(metres / (cellStepM(home) * 0.8)) + 1);
+    for (const bucket of h3.gridDisk(home, rings)) {
+      const list = buckets.get(bucket);
+      if (!list) continue;
+      for (const cell of list) {
+        const c = centreOf(cell);
+        const d = distanceM({ lat, lng }, c);
+        if (d <= metres) out.push({ cell, lat: c.lat, lng: c.lng, mine: mine.has(cell), distanceM: d });
+      }
+    }
+    return out;
+  };
+
+  return {
+    mine,
+    taken,
+    near,
+    nearestM(cell, upToM) {
+      const c = centreOf(cell);
+      let nearest: number | null = null;
+      for (const b of near(c.lat, c.lng, upToM)) if (b.cell !== cell && (nearest == null || b.distanceM < nearest)) nearest = b.distanceM;
+      return nearest;
+    },
+  };
 }
 
 /** The rule every bamboo spot passes before it is saved: not already registered, and never closer than the planting distance. */
-export function blockFor(cell: string, mine: Set<string>, taken: Set<string>, minSpacingM: number): SpotBlock | null {
-  const isMine = mine.has(cell);
+export function blockFor(cell: string, bamboo: BambooIndex, minSpacingM: number): SpotBlock | null {
+  const isMine = bamboo.mine.has(cell);
   return spotBlock({
     mine: isMine,
-    taken: !isMine && taken.has(cell),
-    nearestM: nearestBambooM(cell, mine, taken, ringsWithin(cell, minSpacingM)),
+    taken: !isMine && bamboo.taken.has(cell),
+    nearestM: bamboo.nearestM(cell, minSpacingM),
     minSpacingM,
   });
 }
 
-export type CellState = "mine" | "taken" | "tooClose" | "next";
-
 /**
- * What to draw for each cell on screen: the farmer's own bamboo, another farmer's, cells too close to a bamboo,
- * and the cells at the right distance for the next one. Free cells further away are left out.
+ * A tap just inside the keep-clear distance moves to the closest point that keeps it, at most two points away,
+ * so the farmer can aim at the edge of the circle. A tap further inside stays where it is and is refused.
  */
-export function cellStates(cells: string[], mine: Set<string>, taken: Set<string>, minSpacingM: number): Map<string, CellState> {
-  const out = new Map<string, CellState>();
-  const first = cells[0];
-  if (!first || (!mine.size && !taken.size)) return out;
-  const step = cellStepM(first);
-  const lattice = h3.gridDisk(first, ringsWithin(first, minSpacingM + step)).map((c) => cellDistanceM(first, c));
-  const best = bestSpacing(lattice, minSpacingM);
-  const nextUpTo = best == null ? 0 : best + step * 0.4;
-  const rings = ringsWithin(first, Math.max(minSpacingM, nextUpTo));
-  for (const cell of cells) {
-    if (mine.has(cell)) out.set(cell, "mine");
-    else if (taken.has(cell)) out.set(cell, "taken");
-    else {
-      const d = nearestBambooM(cell, mine, taken, rings);
-      if (d == null) continue;
-      if (d < minSpacingM) out.set(cell, "tooClose");
-      else if (d <= nextUpTo) out.set(cell, "next");
+export function freeCellNear(cell: string, bamboo: BambooIndex, minSpacingM: number): string {
+  if (blockFor(cell, bamboo, minSpacingM)?.reason !== "tooClose") return cell;
+  let best = cell;
+  let bestD = Infinity;
+  for (const c of h3.gridDisk(cell, 2)) {
+    if (c === cell || blockFor(c, bamboo, minSpacingM)) continue;
+    const d = cellDistanceM(cell, c);
+    if (d < bestD) {
+      best = c;
+      bestD = d;
     }
   }
-  return out;
+  return best;
 }

@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View, type ViewInstance } from "react-native";
 import Svg, { Circle, G, Line, Polygon, Text as SvgText } from "react-native-svg";
 
-import { cellAt, cellCentre, cellsAround, cellStates } from "@/lib/field/h3";
+import { cellAt, cellCentre, cellsAround, geodeCellAt, type BambooIndex } from "@/lib/field/h3";
 import { latLngAt, metresFrom } from "@/lib/field/rules";
 import { useThemeColors } from "@/lib/theme";
 
@@ -12,21 +12,20 @@ const METRES_ACROSS = 21;
 interface Props {
   me: { lat: number; lng: number; accuracyM: number | null };
   selected: string;
-  marked: Set<string>;
-  /** Cells registered by any farmer, and the distance bamboo must keep. */
-  taken: Set<string>;
+  /** Every bamboo the phone knows of, and the distance bamboo must keep. */
+  bamboo: BambooIndex;
   minSpacingM: number;
   onSelect: (cell: string) => void;
   label: string;
 }
 
-/** The Geode planting grid drawn around the farmer, north up, with the farmer at the centre. No map or internet needed. */
-export function HexGrid({ me, selected, marked, taken, minSpacingM, onSelect, label }: Props) {
+/** The Geode grid and the bamboo drawn around the farmer, north up, with the farmer at the centre. No map or internet needed. */
+export function HexGrid({ me, selected, bamboo, minSpacingM, onSelect, label }: Props) {
   const c = useThemeColors();
   const [size, setSize] = useState({ width: 0, height: 0 });
   const box = useRef<ViewInstance>(null);
   const scale = size.width / METRES_ACROSS;
-  const anchor = cellAt(me.lat, me.lng);
+  const anchor = geodeCellAt(me.lat, me.lng);
   // Enough rings of cells to cover the taller side of the screen.
   const rings = size.height ? Math.min(14, Math.ceil(size.height / 2 / scale / 2) + 2) : 0;
 
@@ -45,10 +44,22 @@ export function HexGrid({ me, selected, marked, taken, minSpacingM, onSelect, la
     return { origin, cells };
   }, [anchor, rings, scale]);
 
-  const states = useMemo(
-    () => (grid ? cellStates(grid.cells.map((g) => g.cell), marked, taken, minSpacingM) : new Map<string, never>()),
-    [grid, marked, taken, minSpacingM],
-  );
+  // Bamboo in and just outside the view, and the chosen planting point, placed like the grid.
+  const marks = useMemo(() => {
+    if (!grid) return null;
+    const reach = (size.height / 2 / scale) * 1.3 + minSpacingM;
+    const at = (lat: number, lng: number) => {
+      const m = metresFrom(grid.origin, lat, lng);
+      return { x: m.east * scale, y: -m.north * scale };
+    };
+    const own = cellsAround(selected, 0)[0];
+    return {
+      bamboo: bamboo.near(grid.origin.lat, grid.origin.lng, reach).map((b) => ({ cell: b.cell, mine: b.mine, ...at(b.lat, b.lng) })),
+      selected: own
+        ? own.corners.map(([lat, lng]) => { const p = at(lat, lng); return `${p.x.toFixed(1)},${p.y.toFixed(1)}`; }).join(" ")
+        : "",
+    };
+  }, [grid, bamboo, selected, minSpacingM, scale, size.height]);
 
   const cx = size.width / 2;
   const cy = size.height / 2;
@@ -65,38 +76,30 @@ export function HexGrid({ me, selected, marked, taken, minSpacingM, onSelect, la
       {grid ? (
         <Svg width={size.width} height={size.height}>
           <G transform={`translate(${tx.toFixed(1)}, ${ty.toFixed(1)})`}>
-            {grid.cells.map(({ cell, points }) => {
-              const state = states.get(cell);
-              // Own bamboo solid green, another farmer's solid red, cells too close to a bamboo faint red.
-              return state === "mine" ? (
-                <Polygon key={cell} points={points} fill={c.primary} stroke={c.background} strokeWidth={2} />
-              ) : state === "taken" ? (
-                <Polygon key={cell} points={points} fill={c.destructive} stroke={c.background} strokeWidth={2} />
-              ) : state === "tooClose" ? (
-                <Polygon key={cell} points={points} fill={c.destructive} fillOpacity={0.16} stroke={c.foreground} strokeOpacity={0.34} strokeWidth={1} />
-              ) : (
-                <Polygon key={cell} points={points} fill="none" stroke={c.foreground} strokeOpacity={0.34} strokeWidth={1} />
-              );
-            })}
-            {/* The cells at the right distance for the next bamboo. */}
-            {grid.cells
-              .filter(({ cell }) => states.get(cell) === "next")
-              .map(({ cell, points }) => (
-                <Polygon key={`next-${cell}`} points={points} fill={c.primary} fillOpacity={0.14} stroke={c.primary} strokeWidth={2} strokeDasharray="5 4" />
-              ))}
-            {grid.cells
-              .filter(({ cell }) => cell === selected)
-              .map(({ cell, points }) => (
-                <Polygon
-                  key={`sel-${cell}`}
-                  points={points}
-                  fill={c.primary}
-                  fillOpacity={marked.has(cell) ? 0 : 0.16}
-                  stroke={c.foreground}
-                  strokeWidth={3.5}
-                  strokeLinejoin="round"
-                />
-              ))}
+            {grid.cells.map(({ cell, points }) => (
+              <Polygon key={cell} points={points} fill="none" stroke={c.foreground} strokeOpacity={0.3} strokeWidth={1} />
+            ))}
+            {/* Around every bamboo: the ground that must stay clear, and on its edge the line where the next bamboo goes. */}
+            {marks?.bamboo.map((b) => (
+              <Circle key={`clear-${b.cell}`} cx={b.x} cy={b.y} r={minSpacingM * scale} fill={c.destructive} fillOpacity={0.13} />
+            ))}
+            {marks?.bamboo.map((b) => (
+              <Circle key={`edge-${b.cell}`} cx={b.x} cy={b.y} r={minSpacingM * scale} fill="none" stroke={c.primary} strokeWidth={2} strokeDasharray="6 5" />
+            ))}
+            {/* Own bamboo green, another farmer's red. */}
+            {marks?.bamboo.map((b) => (
+              <Circle key={`dot-${b.cell}`} cx={b.x} cy={b.y} r={Math.max(8, 0.55 * scale)} fill={b.mine ? c.primary : c.destructive} stroke={c.background} strokeWidth={2.5} />
+            ))}
+            {marks?.selected ? (
+              <Polygon
+                points={marks.selected}
+                fill={c.primary}
+                fillOpacity={bamboo.mine.has(selected) ? 0 : 0.3}
+                stroke={c.foreground}
+                strokeWidth={3}
+                strokeLinejoin="round"
+              />
+            ) : null}
           </G>
           {me.accuracyM != null ? (
             <Circle cx={cx} cy={cy} r={Math.max(9, me.accuracyM * scale)} fill={c.foreground} fillOpacity={0.06} stroke={c.foreground} strokeOpacity={0.3} strokeWidth={1} />
