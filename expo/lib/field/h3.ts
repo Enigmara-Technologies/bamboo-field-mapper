@@ -1,5 +1,6 @@
 import type * as H3 from "h3-js";
 
+import { fromLocal, insideLocal, toLocal, type LatLng } from "./areas";
 import { distanceM, GEODE_RES, PLANT_RES, spotBlock, type SpotBlock } from "./rules";
 
 // h3-js builds a UTF-16 decoder at load. Where the phone's TextDecoder lacks that encoding the load would throw,
@@ -160,4 +161,168 @@ export function freeCellNear(cell: string, bamboo: BambooIndex, minSpacingM: num
     }
   }
   return best;
+}
+
+/** Keeps clumps placed in one go at the planting distance from each other, whatever the grid does. */
+function spacer(origin: LatLng, spacingM: number) {
+  const placed: LatLng[] = [];
+  const buckets = new Map<string, number[]>();
+  return {
+    /** Adds the position unless a position already added is closer than the planting distance. */
+    add(p: LatLng): boolean {
+      const m = toLocal(origin, p);
+      const gx = Math.floor(m.x / spacingM);
+      const gy = Math.floor(m.y / spacingM);
+      for (let i = -2; i <= 2; i++) {
+        for (let j = -2; j <= 2; j++) {
+          const list = buckets.get(`${gx + i},${gy + j}`);
+          if (list) for (const at of list) if (distanceM(placed[at], p) < spacingM) return false;
+        }
+      }
+      const key = `${gx},${gy}`;
+      const list = buckets.get(key);
+      placed.push(p);
+      if (list) list.push(placed.length - 1);
+      else buckets.set(key, [placed.length - 1]);
+      return true;
+    },
+  };
+}
+
+interface Step {
+  i: number;
+  j: number;
+  x: number;
+  y: number;
+}
+
+/**
+ * Two steps along the planting grid that make the tightest pattern in which every clump keeps the planting distance.
+ * Measured on the ground at the plot, because the grid is not perfectly even.
+ */
+function pattern(anchor: string, at: { i: number; j: number }, centre: LatLng, spacingM: number): [Step, Step] | null {
+  const reach = Math.ceil((spacingM * 1.6) / (cellStepM(h3.localIjToCell(anchor, at)) * 0.8));
+  // A hair over the distance, so the small unevenness of the grid across a plot never brings two clumps too close.
+  const least = spacingM * 1.002;
+  const steps: Step[] = [];
+  for (let i = -reach; i <= reach; i++) {
+    for (let j = -reach; j <= reach; j++) {
+      if (!i && !j) continue;
+      const m = toLocal(centre, cellCentre(h3.localIjToCell(anchor, { i: at.i + i, j: at.j + j })));
+      const d = Math.hypot(m.x, m.y);
+      if (d >= least && d <= spacingM * 1.6) steps.push({ i, j, x: m.x, y: m.y });
+    }
+  }
+  let best: [Step, Step] | null = null;
+  let bestGround = Infinity;
+  for (const a of steps) {
+    for (const b of steps) {
+      const ground = Math.abs(a.x * b.y - a.y * b.x);
+      if (ground < 1 || ground >= bestGround) continue;
+      if (Math.hypot(a.x - b.x, a.y - b.y) < least || Math.hypot(a.x + b.x, a.y + b.y) < least) continue;
+      best = [a, b];
+      bestGround = ground;
+    }
+  }
+  return best;
+}
+
+/** Where the planting grid has a seam and its own pattern cannot be followed: rows a little wider apart, each moved to a free point. */
+function fillByRows(boundary: LatLng[], spacingM: number, take: (cell: string, p: LatLng) => boolean, skip: () => void) {
+  const origin = boundary[0];
+  const poly = boundary.map((p) => toLocal(origin, p));
+  const xs = poly.map((p) => p.x);
+  const ys = poly.map((p) => p.y);
+  const gap = spacingM * 1.1;
+  const rowGap = (gap * Math.sqrt(3)) / 2;
+  let row = 0;
+  for (let y = Math.min(...ys); y <= Math.max(...ys); y += rowGap, row++) {
+    for (let x = Math.min(...xs) + (row % 2 ? gap / 2 : 0); x <= Math.max(...xs); x += gap) {
+      if (!insideLocal(poly, x, y)) continue;
+      const p = fromLocal(origin, x, y);
+      const cell = cellAt(p.lat, p.lng);
+      const options = [cell, ...h3.gridDisk(cell, 1).filter((c) => c !== cell)];
+      if (!options.some((c) => take(c, cellCentre(c)))) skip();
+    }
+  }
+}
+
+/**
+ * Fill an outline with bamboo: as many clumps as fit with none closer than the planting distance to another,
+ * to bamboo any farmer already registered, or outside the outline. Every clump passes the same rule as a single spot.
+ * Plots near each other follow the same pattern, so two plots side by side lose no row between them.
+ */
+export function fillArea(boundary: LatLng[], spacingM: number, bamboo: BambooIndex): { cells: string[]; skipped: number } {
+  const cells: string[] = [];
+  let skipped = 0;
+  if (boundary.length < 3) return { cells, skipped };
+  const origin = boundary[0];
+  const poly = boundary.map((p) => toLocal(origin, p));
+  const space = spacer(origin, spacingM);
+  const seen = new Set<string>();
+  const take = (cell: string, p: LatLng): boolean => {
+    if (seen.has(cell)) return false;
+    const m = toLocal(origin, p);
+    if (!insideLocal(poly, m.x, m.y)) return false;
+    if (blockFor(cell, bamboo, spacingM)) return false;
+    if (!space.add(p)) return false;
+    seen.add(cell);
+    cells.push(cell);
+    return true;
+  };
+  const skip = () => {
+    skipped++;
+  };
+
+  try {
+    const lat = boundary.reduce((s, p) => s + p.lat, 0) / boundary.length;
+    const lng = boundary.reduce((s, p) => s + p.lng, 0) / boundary.length;
+    const middle = cellAt(lat, lng);
+    // One fixed point per stretch of country, so every plot around it counts its steps from the same place.
+    const anchor = h3.cellToCenterChild(h3.cellToParent(middle, 5), PLANT_RES);
+    const at = h3.cellToLocalIj(anchor, middle);
+    const steps = pattern(anchor, at, cellCentre(middle), spacingM);
+    if (!steps) throw new Error("no_pattern");
+    const [a, b] = steps;
+    const det = a.i * b.j - a.j * b.i;
+    // How many steps of each kind reach the corners of the outline.
+    let uMin = Infinity, uMax = -Infinity, vMin = Infinity, vMax = -Infinity;
+    for (const p of boundary) {
+      const ij = h3.cellToLocalIj(anchor, cellAt(p.lat, p.lng));
+      const u = (ij.i * b.j - ij.j * b.i) / det;
+      const v = (a.i * ij.j - a.j * ij.i) / det;
+      uMin = Math.min(uMin, u);
+      uMax = Math.max(uMax, u);
+      vMin = Math.min(vMin, v);
+      vMax = Math.max(vMax, v);
+    }
+    for (let u = Math.floor(uMin) - 1; u <= Math.ceil(uMax) + 1; u++) {
+      for (let v = Math.floor(vMin) - 1; v <= Math.ceil(vMax) + 1; v++) {
+        const cell = h3.localIjToCell(anchor, { i: u * a.i + v * b.i, j: u * a.j + v * b.j });
+        const p = cellCentre(cell);
+        const m = toLocal(origin, p);
+        if (!insideLocal(poly, m.x, m.y)) continue;
+        if (!take(cell, p)) skip();
+      }
+    }
+  } catch {
+    cells.length = 0;
+    skipped = 0;
+    seen.clear();
+    const again = spacer(origin, spacingM);
+    fillByRows(
+      boundary,
+      spacingM,
+      (cell, p) => {
+        if (seen.has(cell)) return false;
+        const m = toLocal(origin, p);
+        if (!insideLocal(poly, m.x, m.y) || blockFor(cell, bamboo, spacingM) || !again.add(p)) return false;
+        seen.add(cell);
+        cells.push(cell);
+        return true;
+      },
+      skip,
+    );
+  }
+  return { cells, skipped };
 }

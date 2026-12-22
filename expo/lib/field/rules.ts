@@ -1,4 +1,5 @@
-import type { FarmerStats, FieldRecord, RejectReason, SharedGrid } from "./types";
+import { plotClumps } from "./areas";
+import type { AreaRecord, FarmerStats, FieldRecord, RejectReason, SharedGrid } from "./types";
 
 /** The Geode Protocol grid drawn on the map: H3 resolution 14. */
 export const GEODE_RES = 14;
@@ -220,11 +221,13 @@ export function otherFarmersCells(records: FieldRecord[], farmerId: string): Set
  * How many clumps a farmer has registered: what the server holds for them, plus what is still waiting on this phone.
  * The server's figure also counts spots sent from other phones or already removed from this one.
  */
-export function clumpCount(records: FieldRecord[], farmerId: string, serverRegistered: number | null): number {
+export function clumpCount(records: FieldRecord[], farmerId: string, serverRegistered: number | null, areas: AreaRecord[] = []): number {
   const spots = farmerRecords(records, farmerId).filter((r) => r.kind === "spot");
-  const sent = spots.filter((r) => r.sync === "sent").length;
-  const waiting = spots.filter((r) => r.sync === "waiting").length;
-  return Math.max(sent, serverRegistered ?? 0) + waiting;
+  const plots = plotClumps(areas, farmerId);
+  const sent = spots.filter((r) => r.sync === "sent").length + plots.sent;
+  const waiting = spots.filter((r) => r.sync === "waiting").length + plots.waiting;
+  // Plots the farmer deleted here are still in the server's figure until it has been told.
+  return Math.max(sent, (serverRegistered ?? 0) - plots.gone) + waiting;
 }
 
 /** Estimated pay: clumps times the monthly amount per clump, and the same over the whole payment period. */

@@ -56,10 +56,45 @@ export interface FarmerStats {
 /** Someone who has signed in on this phone. */
 export interface Farmer {
   id: string;
-  /** A label for this phone only. BST keeps farmers anonymous, so the name is never sent. */
+  /** The name typed on the phone; sent with each record so staff can catch a mistyped ID. */
   name: string;
   /** True when the ID was made on this phone because the farmer had none yet. */
   temporary?: boolean;
   addedAt: number;
   stats?: FarmerStats;
+}
+
+/** A plot: an outline the farmer drew, filled by the app with bamboo at the planting distance. One file on the phone each. */
+export interface AreaRecord {
+  id: string;
+  /** The farmer who was signed in when the plot was drawn. It never changes afterwards. */
+  farmerId: string;
+  /** The plot number the app gave it: 1, 2, 3… for each farmer. */
+  number: number;
+  /** The corners in the order they are joined; the last joins the first. */
+  boundary: { lat: number; lng: number }[];
+  areaM2: number;
+  /** The planting distance the clumps were placed with. */
+  spacingM: number;
+  /** One H3 resolution 15 cell for each clump. */
+  cells: string[];
+  /** Places inside the outline left out because bamboo was already registered there or too close. */
+  skipped: number;
+  /** Where the phone was when the plot was last saved. */
+  deviceLat: number;
+  deviceLng: number;
+  accuracyM: number | null;
+  createdAt: number;
+  updatedAt: number;
+  /** Goes up by one with every saved change; the server keeps the newest. */
+  revision: number;
+  sync: "waiting" | "sent";
+  sentAt?: number;
+  /** How many clumps the server holds for this plot, from the last version it confirmed. */
+  sentCells?: number;
+  /** Clumps the server turned down when it received the plot: another farmer's bamboo got there first. */
+  refused?: number;
+  /** The farmer deleted a plot the server already holds: it waits here until the server has been told. */
+  deleted?: boolean;
+  attempts: number;
 }
