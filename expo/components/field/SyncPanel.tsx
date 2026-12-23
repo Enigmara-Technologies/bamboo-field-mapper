@@ -3,6 +3,7 @@ import { Modal, Pressable, View } from "react-native";
 
 import { SendBar, SyncLine } from "@/app/saved";
 import { Text } from "@/components/ui/Text";
+import { waitingPlots } from "@/lib/field/areas";
 import { waitingToSend } from "@/lib/field/rules";
 import { useField } from "@/lib/field/store";
 import { closeSyncPanel, later, sendNow, useSync } from "@/lib/field/sync";
@@ -21,8 +22,8 @@ export function SyncPanel() {
   const t = useT();
   const c = useThemeColors();
   const { ask, watching, progress, result } = useSync();
-  const { records } = useField();
-  const waiting = waitingToSend(records).length;
+  const { records, areas } = useField();
+  const waiting = waitingToSend(records).length + waitingPlots(areas).length;
   const open = ask || watching;
 
   return (

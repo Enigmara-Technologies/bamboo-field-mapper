@@ -4,13 +4,15 @@ import { AppState, Platform } from "react-native";
 import { mediaUri } from "./disk";
 import { tr } from "../i18n";
 import { chime, ring } from "./alarm";
+import { plotAnswer, waitingPlots } from "./areas";
 import { connectionStep, rejectReason, waitingToSend, type GridUpdate } from "./rules";
-import { applyGrid, getState, gridCursor, patchRecord } from "./store";
-import type { FieldRecord, RejectReason } from "./types";
+import { applyGrid, dropPlot, getState, gridCursor, patchPlot, patchRecord } from "./store";
+import type { AreaRecord, FieldRecord, RejectReason } from "./types";
 
 // The Bamboo Synergy Technologies server. The key is the public one that ships in that project's web pages.
 const SERVER = "https://c--3ea619f9-8fa1-4221-9195-0134bbbfee6c-prod.lovable.cloud";
 const INTAKE_URL = `${SERVER}/functions/v1/field-intake`;
+const AREA_URL = `${SERVER}/functions/v1/field-area`;
 const GRID_URL = `${SERVER}/functions/v1/field-grid`;
 const PUBLIC_KEY = "sb_publishable_FhZNAz8f91XWWlf0FGxmvg_OqhBFaiy";
 
@@ -49,7 +51,7 @@ export function useSync(): SyncState {
 type Outcome = "sent" | "offline" | "serverNotReady" | "refused" | { rejected: RejectReason };
 
 /** One upload. Gives up only when nothing has moved for a minute, so a long video on a slow line still gets through. */
-function post(form: FormData, onPart: (part: number) => void): Promise<{ status: number; body: unknown }> {
+function post(url: string, body: FormData | string, onPart: (part: number) => void): Promise<{ status: number; body: unknown }> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     let stall: ReturnType<typeof setTimeout>;
@@ -61,8 +63,9 @@ function post(form: FormData, onPart: (part: number) => void): Promise<{ status:
       clearTimeout(stall);
       reject(new Error("network"));
     };
-    xhr.open("POST", INTAKE_URL);
+    xhr.open("POST", url);
     xhr.setRequestHeader("apikey", PUBLIC_KEY);
+    if (typeof body === "string") xhr.setRequestHeader("Content-Type", "application/json");
     xhr.upload.onprogress = (e) => {
       alive();
       if (e.lengthComputable && e.total > 0) onPart(e.loaded / e.total);
@@ -81,7 +84,7 @@ function post(form: FormData, onPart: (part: number) => void): Promise<{ status:
     xhr.onerror = fail;
     xhr.onabort = fail;
     alive();
-    xhr.send(form);
+    xhr.send(body);
   });
 }
 
@@ -105,7 +108,7 @@ async function upload(rec: FieldRecord, farmerId: string, onPart: (part: number)
         form.append("file", { uri, name: mediaName, type: rec.mime ?? "application/octet-stream" } as unknown as Blob);
       }
     }
-    const res = await post(form, onPart);
+    const res = await post(INTAKE_URL, form, onPart);
     if (res.status === 404) return "serverNotReady";
     const body = res.body as { ok?: boolean; id?: string; reason?: unknown } | null;
     if (res.status === 409) {
@@ -119,6 +122,47 @@ async function upload(rec: FieldRecord, farmerId: string, onPart: (part: number)
   } catch {
     return "offline";
   }
+}
+
+/**
+ * One plot goes up whole: its outline and every clump in it, in a single request. The server keeps the newest version,
+ * gives free the places an older version had, and names the clumps it turned down.
+ */
+async function uploadPlot(area: AreaRecord, onPart: (part: number) => void): Promise<"sent" | "offline" | "serverNotReady" | "refused"> {
+  const { sync: _sync, sentAt: _sentAt, sentCells: _sentCells, refused: _refused, attempts: _attempts, number, ...payload } = area;
+  const farmer = getState().settings.farmers.find((f) => f.id === area.farmerId);
+  try {
+    const res = await post(
+      AREA_URL,
+      JSON.stringify({
+        area: { ...payload, plotNumber: number, deleted: area.deleted === true, farmerName: farmer?.name || undefined, farmerTemporary: farmer?.temporary === true, platform: Platform.OS },
+      }),
+      onPart,
+    );
+    if (res.status === 404) return "serverNotReady";
+    if (res.status < 200 || res.status >= 300) return "refused";
+    const answer = plotAnswer(res.body, area);
+    if (!answer) return "refused";
+    // The farmer may have changed the plot while it went up: then the newer version still waits.
+    const now = getState().areas.find((a) => a.id === area.id);
+    if (!now || now.revision !== area.revision) return "sent";
+    if (area.deleted) {
+      await dropPlot(area.id);
+      return "sent";
+    }
+    const turnedDown = new Set(answer.refused);
+    const cells = turnedDown.size ? area.cells.filter((c) => !turnedDown.has(c)) : area.cells;
+    await patchPlot(area.id, { sync: "sent", sentAt: Date.now(), cells, sentCells: cells.length, refused: area.cells.length - cells.length || undefined });
+    return "sent";
+  } catch {
+    return "offline";
+  }
+}
+
+/** Everything still to upload: records and plots. */
+export function waitingCount(): number {
+  const { records, areas } = getState();
+  return waitingToSend(records).length + waitingPlots(areas).length;
 }
 
 /**
@@ -177,33 +221,36 @@ export async function runSync(force = false): Promise<void> {
     const waiting = waitingToSend(getState().records);
     // "Online" means BST's server answered: only then is there anything to send to.
     const online = pulled === "ok" || pulled === "refused";
-    const step = connectionStep(sync.online, agreed, online, waiting.length);
+    const plots = waitingPlots(getState().areas);
+    const total = waiting.length + plots.length;
+    const step = connectionStep(sync.online, agreed, online, total);
     agreed = force ? pulled !== "offline" : step.agreed;
-    const ask = !force && (step.ask || (sync.ask && online && waiting.length > 0));
+    const ask = !force && (step.ask || (sync.ask && online && total > 0));
     set({ online, ask });
-    if (step.ask && !force) ring(tr("netBackTitle"), tr("netBackBody").replace("{n}", String(waiting.length)));
+    if (step.ask && !force) ring(tr("netBackTitle"), tr("netBackBody").replace("{n}", String(total)));
     if (pulled === "offline" || pulled === "serverNotReady") {
       end = pulled;
       return;
     }
-    if (!waiting.length || !agreed) return;
+    if (!total || !agreed) return;
     started = true;
-    set({ phase: "sending", progress: { done: 0, total: waiting.length, part: 0 }, result: null });
+    set({ phase: "sending", progress: { done: 0, total, part: 0 }, result: null });
     let sentSpot = false;
     let done = 0;
     let shown = 0;
+    let stopped = false;
     for (const rec of waiting) {
       if (!rec.farmerId) {
         // Recorded before anyone signed in: it waits for the first farmer to sign in.
         end = "needsFarmerId";
-        set({ progress: { done: ++done, total: waiting.length, part: 0 } });
+        set({ progress: { done: ++done, total, part: 0 } });
         continue;
       }
       const outcome = await upload(rec, rec.farmerId, (part) => {
         // A few updates a second are enough for the bar.
         if (Date.now() - shown < 250) return;
         shown = Date.now();
-        set({ progress: { done, total: waiting.length, part } });
+        set({ progress: { done, total, part } });
       });
       if (typeof outcome === "object") {
         await patchRecord(rec.id, { sync: "rejected", rejectReason: outcome.rejected, attempts: rec.attempts + 1 });
@@ -218,9 +265,30 @@ export async function runSync(force = false): Promise<void> {
         end = "refused";
       } else {
         end = outcome;
+        stopped = true;
         break;
       }
-      set({ progress: { done: ++done, total: waiting.length, part: 0 } });
+      set({ progress: { done: ++done, total, part: 0 } });
+    }
+    // Plots go up after single spots, so a spot marked by hand is never turned down for a plot drawn around it.
+    for (const area of stopped ? [] : plots) {
+      const outcome = await uploadPlot(area, (part) => {
+        if (Date.now() - shown < 250) return;
+        shown = Date.now();
+        set({ progress: { done, total, part } });
+      });
+      if (outcome === "sent") {
+        set({ lastSuccess: Date.now() });
+        sent++;
+        sentSpot = true;
+      } else if (outcome === "refused") {
+        await patchPlot(area.id, { attempts: area.attempts + 1 });
+        end = "refused";
+      } else {
+        end = outcome;
+        break;
+      }
+      set({ progress: { done: ++done, total, part: 0 } });
     }
     // Pick up at once whatever the server now holds, including the spots it just turned down.
     if (sentSpot) await pullGrid(farmerId);
@@ -231,7 +299,7 @@ export async function runSync(force = false): Promise<void> {
       set({ online: false });
     }
     if (started) {
-      const left = waitingToSend(getState().records).length;
+      const left = waitingCount();
       set({ phase: end, progress: null, result: { sent, left } });
       // Only a send the farmer started rings when it is done; a single spot going up by itself stays quiet.
       if (force && sent && !left) chime(tr("sentAllTitle"), tr("sentAllBody").replace("{n}", String(sent)));
@@ -272,7 +340,7 @@ export function startAutoSync() {
   let beat = 0;
   setInterval(() => {
     beat++;
-    const eager = sync.online !== true && waitingToSend(getState().records).length > 0;
+    const eager = sync.online !== true && waitingCount() > 0;
     if (eager || beat % 3 === 0) runSync();
   }, 15000);
 }

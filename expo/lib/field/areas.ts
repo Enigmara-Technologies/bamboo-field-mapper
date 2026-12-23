@@ -87,8 +87,9 @@ export const MIN_CORNER_GAP_M = 1;
 export type OutlineProblem = "tooFew" | "crosses" | "tooBig";
 /** What stops an outline from being a plot, or null when it can be filled with bamboo. */
 export function outlineProblem(boundary: LatLng[]): OutlineProblem | null {
-  if (boundary.length < 3 || areaM2(boundary) < 1) return "tooFew";
+  if (boundary.length < 3) return "tooFew";
   if (crossesItself(boundary)) return "crosses";
+  if (areaM2(boundary) < 1) return "tooFew";
   if (areaM2(boundary) > MAX_PLOT_HA * 10000) return "tooBig";
   return null;
 }

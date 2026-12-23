@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
-import type { FieldRecord, SharedGrid } from "./types";
+import type { AreaRecord, FieldRecord, SharedGrid } from "./types";
 
 // Browser build only: records sit in browser storage, and a photo keeps the address the browser gave it.
 const KEY = "bst-field/records";
@@ -59,4 +59,22 @@ export async function loadGrid(): Promise<SharedGrid | null> {
 
 export async function saveGrid(grid: SharedGrid): Promise<void> {
   await AsyncStorage.setItem(GRID_KEY, JSON.stringify(grid));
+}
+
+const AREAS_KEY = "bst-field/areas";
+
+export async function loadAreas(): Promise<AreaRecord[]> {
+  return Object.values(await read<AreaRecord>(AREAS_KEY));
+}
+
+export async function saveArea(area: AreaRecord): Promise<void> {
+  const all = await read<AreaRecord>(AREAS_KEY);
+  all[area.id] = area;
+  await AsyncStorage.setItem(AREAS_KEY, JSON.stringify(all));
+}
+
+export async function removeArea(id: string): Promise<void> {
+  const all = await read<AreaRecord>(AREAS_KEY);
+  delete all[id];
+  await AsyncStorage.setItem(AREAS_KEY, JSON.stringify(all));
 }

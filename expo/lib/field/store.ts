@@ -1,12 +1,13 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useSyncExternalStore } from "react";
 
-import { keepMedia, loadAll, loadGrid, removeRecord, saveGrid, saveRecord } from "./disk";
+import { nextPlotNumber } from "./areas";
+import { keepMedia, loadAll, loadAreas, loadGrid, removeArea, removeRecord, saveArea as writeArea, saveGrid, saveRecord } from "./disk";
 import {
   DEFAULT_CURRENCY, DEFAULT_MIN_SPACING_M, DEFAULT_PAYMENT_MONTHS, farmerStats, mergeGrid, newId, PLANT_RES,
   validCurrency, validMonths, validRate, validSpacing, type GridUpdate,
 } from "./rules";
-import type { Farmer, FieldRecord, RecordKind, SharedGrid } from "./types";
+import type { AreaRecord, Farmer, FieldRecord, RecordKind, SharedGrid } from "./types";
 
 export type Language = "en" | "fil";
 export interface Settings {
@@ -24,6 +25,8 @@ interface State {
   /** True once whoever holds the phone has passed the start screen since the app opened. Never kept. */
   entered: boolean;
   records: FieldRecord[];
+  /** Every plot drawn on this phone, by any farmer. */
+  areas: AreaRecord[];
   settings: Settings;
   /** Cells registered by any farmer, as last downloaded. Kept on the phone so blocking works with no internet. */
   taken: Set<string>;
@@ -41,6 +44,7 @@ let state: State = {
   ready: false,
   entered: false,
   records: [],
+  areas: [],
   settings: { farmerId: "", language: "en", farmers: [], activeSince: null },
   taken: new Set(),
   minSpacingM: DEFAULT_MIN_SPACING_M,
@@ -114,6 +118,12 @@ export function initStore(): Promise<void> {
     records.sort((a, b) => b.createdAt - a.createdAt);
     // Records from before farmers signed in belong to the one Farmer ID the phone had.
     if (settings.farmerId) await claimUnowned(records, settings.farmerId);
+    let areas: AreaRecord[] = [];
+    try {
+      areas = await loadAreas();
+    } catch {
+      // The plots stay on the phone and are read again next time the app opens.
+    }
     try {
       const saved = await loadGrid();
       if (saved) {
@@ -130,7 +140,7 @@ export function initStore(): Promise<void> {
     } catch {
       // Without the list the phone still blocks the farmer's own cells and keeps the default distance.
     }
-    set({ ready: true, records, settings, ...gridView(grid) });
+    set({ ready: true, records, areas, settings, ...gridView(grid) });
   })();
   return starting;
 }
@@ -230,4 +240,57 @@ export async function deleteRecords(ids: string[]) {
   const gone = new Set(ids);
   for (const rec of state.records.filter((r) => gone.has(r.id))) await removeRecord(rec);
   set({ records: state.records.filter((r) => !gone.has(r.id)) });
+}
+
+export interface PlotInput {
+  /** The plot being changed; leave out for a new one. */
+  id?: string;
+  boundary: { lat: number; lng: number }[];
+  areaM2: number;
+  spacingM: number;
+  cells: string[];
+  skipped: number;
+  deviceLat: number;
+  deviceLng: number;
+  accuracyM: number | null;
+}
+
+/** Save a new plot or a changed one. Resolves only once it is safely on the phone; it then waits to be sent again. */
+export async function savePlot(input: PlotInput): Promise<AreaRecord> {
+  const farmerId = state.settings.farmerId;
+  if (!farmerId) throw new Error("no_farmer");
+  const { id, ...rest } = input;
+  const current = id ? state.areas.find((a) => a.id === id && a.farmerId === farmerId) : undefined;
+  const now = Date.now();
+  const area: AreaRecord = current
+    ? { ...current, ...rest, updatedAt: now, revision: current.revision + 1, sync: "waiting", refused: undefined }
+    : { ...rest, id: newId(), farmerId, number: nextPlotNumber(state.areas, farmerId), createdAt: now, updatedAt: now, revision: 1, sync: "waiting", attempts: 0 };
+  await writeArea(area);
+  set({ areas: current ? state.areas.map((a) => (a.id === area.id ? area : a)) : [...state.areas, area] });
+  return area;
+}
+
+export async function patchPlot(id: string, patch: Partial<AreaRecord>) {
+  const current = state.areas.find((a) => a.id === id);
+  if (!current) return;
+  const next = { ...current, ...patch };
+  await writeArea(next);
+  set({ areas: state.areas.map((a) => (a.id === id ? next : a)) });
+}
+
+/** Take a plot off the phone for good: one never sent, or a deleted one the server has confirmed. */
+export async function dropPlot(id: string) {
+  await removeArea(id);
+  set({ areas: state.areas.filter((a) => a.id !== id) });
+}
+
+/**
+ * Only ever called after the two delete confirmations. A plot the server holds is kept, emptied and marked deleted,
+ * until the server has been told, so its bamboo places are given free there too.
+ */
+export async function deletePlot(id: string) {
+  const current = state.areas.find((a) => a.id === id);
+  if (!current) return;
+  if (current.sentCells == null && current.sync !== "sent") return dropPlot(id);
+  await patchPlot(id, { deleted: true, cells: [], sync: "waiting", updatedAt: Date.now(), revision: current.revision + 1, sentCells: current.sentCells ?? current.cells.length });
 }
