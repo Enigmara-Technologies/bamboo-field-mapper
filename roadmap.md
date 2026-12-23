@@ -23,3 +23,6 @@
 - [x] Alert when internet is back, sending on the farmer's tap, progress display
 - [ ] New icon, launch picture and alert sound checked on a real phone (waits on: iPhone/Android build and install)
 - [ ] Short IDs, registered-cells table with history, and both receiving points in the back office (waits on: user pasting the updated request from Files into the "Bamboo Synergy Technologies" project)
+- [x] Plots: draw an outline, clumps placed automatically, list, edit corners, delete, sent with the other records
+- [ ] Back office side of plots: `field-area` function, plot tables, admin Plots view and the farmer's "My bamboo land" (waits on: user pasting `bst-field-areas-request.md` from Files into the "Bamboo Synergy Technologies" project)
+- [ ] Plot drawing on the satellite map and dragging a corner checked on a real phone (waits on: iPhone/Android build and install)

@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ConfirmDelete } from "@/components/field/ConfirmDelete";
 import { Text } from "@/components/ui/Text";
+import { livePlots, waitingPlots } from "@/lib/field/areas";
 import { mediaUri } from "@/lib/field/disk";
 import { farmerRecords, groupCell, sendPercent, waitingToSend } from "@/lib/field/rules";
 import { deleteRecords, useField } from "@/lib/field/store";
@@ -58,13 +59,23 @@ export default function SavedScreen() {
   const c = useThemeColors();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { records: all, settings } = useField();
+  const { records: all, areas, settings } = useField();
   const { phase } = useSync();
   const [target, setTarget] = useState<FieldRecord | null>(null);
   // A farmer sees and deletes only their own records; other farmers' records on this phone are only counted.
   const records = farmerRecords(all, settings.farmerId);
-  const waiting = waitingToSend(records).length;
-  const othersWaiting = waitingToSend(all).length - waiting;
+  // Plots are listed on their own screen; here they only count towards what is waiting.
+  const plotsWaiting = waitingPlots(areas).filter((a) => a.farmerId === settings.farmerId).length;
+  const waiting = waitingToSend(records).length + plotsWaiting;
+  const othersWaiting = waitingToSend(all).length + waitingPlots(areas).length - waiting;
+  const hasPlots = livePlots(areas, settings.farmerId).length > 0;
+  const plotsLine = plotsWaiting || hasPlots ? (
+    <Pressable accessibilityRole="button" onPress={() => router.push("/areas")} className="mt-stack min-h-[44px] flex-row items-center gap-stack active:opacity-70">
+      <SymbolView {...symbolProps("map.fill")} size={20} tintColor={c.primary} />
+      <Text className="flex-1 text-[15px] font-semibold text-primary">{plotsWaiting ? t("plotsWaiting").replace("{n}", String(plotsWaiting)) : t("plots")}</Text>
+      <SymbolView {...symbolProps("chevron.right")} size={18} tintColor={c.primary} />
+    </Pressable>
+  ) : null;
   const others = othersWaiting ? (
     <Text className="mt-stack text-[15px] leading-[21px] text-muted-foreground">{t("othersWaiting").replace("{n}", String(othersWaiting))}</Text>
   ) : null;
@@ -86,6 +97,7 @@ export default function SavedScreen() {
               </View>
               <Text className="text-[15px] text-muted-foreground">{records.length} {t("onThisPhone")}</Text>
               {others}
+              {plotsLine}
               <SyncLine />
               {waiting || othersWaiting ? (
                 <Pressable accessibilityRole="button" disabled={phase === "sending"} onPress={sendNow} className="mt-item min-h-[56px] flex-row items-center justify-center gap-stack rounded-control bg-primary px-4 active:opacity-80">
@@ -102,6 +114,12 @@ export default function SavedScreen() {
             <Text className="text-[22px] font-bold text-foreground">{t("nothingYet")}</Text>
             <Text className="mt-stack text-[17px] leading-[24px] text-muted-foreground">{t("nothingYetBody")}</Text>
             {others}
+            {plotsLine}
+            {plotsWaiting || othersWaiting ? (
+              <Pressable accessibilityRole="button" disabled={phase === "sending"} onPress={sendNow} className="mt-item min-h-[56px] items-center justify-center rounded-control bg-secondary px-4 active:opacity-70">
+                <Text className="text-[17px] font-semibold text-foreground">{phase === "sending" ? t("sending") : t("sendNow")}</Text>
+              </Pressable>
+            ) : null}
             <Pressable accessibilityRole="button" onPress={() => router.back()} className="mt-group min-h-[56px] items-center justify-center rounded-control bg-primary px-4 active:opacity-80">
               <Text className="text-[17px] font-bold text-primary-foreground">{t("startWalking")}</Text>
             </Pressable>

@@ -177,7 +177,7 @@ function PlainArea({ me, corners, selected, clumps, others, wrong, fit, label, z
           ) : null}
         </View>
       </GestureDetector>
-      <View pointerEvents="box-none" className="absolute right-inset top-1/2 gap-stack">
+      <View pointerEvents="box-none" className="absolute bottom-inset right-inset gap-stack">
         {([["plus", zoomInLabel, 1 / 1.6], ["minus", zoomOutLabel, 1.6]] as const).map(([icon, name, by]) => (
           <Pressable key={icon} accessibilityRole="button" accessibilityLabel={name} onPress={() => zoom(by)} className="min-h-[48px] min-w-[48px] items-center justify-center rounded-control border border-border bg-background active:opacity-70">
             <SymbolView {...symbolProps(icon)} size={22} tintColor={c.foreground} />

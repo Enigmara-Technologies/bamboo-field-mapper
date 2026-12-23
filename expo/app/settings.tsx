@@ -8,6 +8,7 @@ import { ConfirmDelete } from "@/components/field/ConfirmDelete";
 import { FarmerSheet } from "@/components/field/FarmerSheet";
 import { Text } from "@/components/ui/Text";
 import { useToast } from "@/components/ui/Toast";
+import { waitingPlots } from "@/lib/field/areas";
 import { groupFarmerId, sentRecords, waitingToSend } from "@/lib/field/rules";
 import { activeFarmer, deleteRecords, updateSettings, useField } from "@/lib/field/store";
 import { sendNow, useSync } from "@/lib/field/sync";
@@ -24,13 +25,13 @@ export default function SettingsScreen() {
   const toast = useToast();
   const router = useRouter();
   const field = useField();
-  const { records, settings, taken, minSpacingM, gridUpdatedAt } = field;
+  const { records, areas, settings, taken, minSpacingM, gridUpdatedAt } = field;
   const farmer = activeFarmer(field);
   const [farmerOpen, setFarmerOpen] = useState(false);
   const { phase } = useSync();
   const [clearing, setClearing] = useState(false);
   const sent = sentRecords(records);
-  const waiting = waitingToSend(records).length;
+  const waiting = waitingToSend(records).length + waitingPlots(areas).length;
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>

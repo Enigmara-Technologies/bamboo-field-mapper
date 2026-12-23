@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/Input";
 import { Text } from "@/components/ui/Text";
 import { useToast } from "@/components/ui/Toast";
 import { bambooIndex, blockFor, cellAt, cellCentre, cellStepM, freeCellNear } from "@/lib/field/h3";
+import { otherPlotCells, plotCells, plotClumps, waitingPlots } from "@/lib/field/areas";
 import { ImagePicker } from "@/lib/field/native";
 import {
   canRegister, clumpCount, DEFAULT_RATE_PER_CLUMP, estimateEarnings, farmerRecords, formatMoney, gpsQuality, groupCell, groupFarmerId,
@@ -40,7 +41,7 @@ function WalkScreen() {
   const router = useRouter();
   const toast = useToast();
   const field = useField();
-  const { records, taken, minSpacingM, settings, currency, paymentMonths } = field;
+  const { records, areas, taken, minSpacingM, settings, currency, paymentMonths } = field;
   const farmer = activeFarmer(field);
   const farmerId = farmer?.id ?? "";
   const [farmerOpen, setFarmerOpen] = useState(false);
@@ -58,10 +59,11 @@ function WalkScreen() {
   const cell = chosen ?? under;
   // Only the signed-in farmer's own records are theirs; anyone else's bamboo on this phone is blocked like the rest.
   const own = useMemo(() => farmerRecords(records, farmerId), [records, farmerId]);
-  const marked = useMemo(() => myCells(own), [own]);
-  const others = useMemo(() => new Set([...taken, ...otherFarmersCells(records, farmerId)]), [taken, records, farmerId]);
+  // Bamboo the farmer marked by hand and bamboo the app placed inside their plots.
+  const marked = useMemo(() => new Set([...myCells(own), ...plotCells(areas, farmerId)]), [own, areas, farmerId]);
+  const others = useMemo(() => new Set([...taken, ...otherFarmersCells(records, farmerId), ...otherPlotCells(areas, farmerId)]), [taken, records, areas, farmerId]);
   const bamboo = useMemo(() => bambooIndex(marked, others), [marked, others]);
-  const clumps = clumpCount(records, farmerId, farmer?.stats?.registered ?? null);
+  const clumps = clumpCount(records, farmerId, farmer?.stats?.registered ?? null, areas);
   const rate = field.ratePerClump ?? DEFAULT_RATE_PER_CLUMP;
   const monthly = estimateEarnings(clumps, rate, paymentMonths).monthly;
 
@@ -77,7 +79,7 @@ function WalkScreen() {
     });
     return () => sub.remove();
   }, [lastActive]);
-  const waiting = waitingToSend(records).length;
+  const waiting = waitingToSend(records).length + waitingPlots(areas).length;
   const quality = gpsQuality(fix?.accuracyM ?? null);
   const isMarked = cell ? marked.has(cell) : false;
   // The farmer's rule: nothing is registered unless the position is accurate to 8 m or better.
@@ -353,6 +355,8 @@ function WalkScreen() {
               { key: "photo", icon: "camera.fill", onPress: () => capture("photo") },
               { key: "video", icon: "video.fill", onPress: () => capture("video") },
               { key: "note", icon: "square.and.pencil", onPress: () => (sure ? setNoteOpen(true) : toast.show({ message: fix ? tooWeak : t("waitForGps") })) },
+              // Land where bamboo can go everywhere is drawn as a plot instead of marked spot by spot.
+              { key: "plots", icon: "map.fill", onPress: () => router.push("/areas") },
             ] as const
           ).map((a) => (
             <Pressable
@@ -360,10 +364,10 @@ function WalkScreen() {
               accessibilityRole="button"
               disabled={busy}
               onPress={a.onPress}
-              className={sure ? "min-h-[60px] flex-1 items-center justify-center gap-inline rounded-control bg-secondary active:opacity-70" : "min-h-[60px] flex-1 items-center justify-center gap-inline rounded-control bg-secondary opacity-40"}
+              className={sure || a.key === "plots" ? "min-h-[60px] flex-1 items-center justify-center gap-inline rounded-control bg-secondary active:opacity-70" : "min-h-[60px] flex-1 items-center justify-center gap-inline rounded-control bg-secondary opacity-40"}
             >
               <SymbolView {...symbolProps(a.icon)} size={22} tintColor={c.foreground} />
-              <Text className="text-[15px] font-semibold text-foreground">{t(a.key)}</Text>
+              <Text numberOfLines={1} className="text-[15px] font-semibold text-foreground">{t(a.key)}</Text>
             </Pressable>
           ))}
         </View>
@@ -390,7 +394,7 @@ function WalkScreen() {
         open={earningsOpen}
         onClose={() => setEarningsOpen(false)}
         clumps={clumps}
-        waiting={waitingToSend(own).filter((r) => r.kind === "spot").length}
+        waiting={waitingToSend(own).filter((r) => r.kind === "spot").length + plotClumps(areas, farmerId).waiting}
         approved={farmer?.stats ? farmer.stats.approved : null}
         ratePerClump={rate}
         rateIsDefault={field.ratePerClump == null}
