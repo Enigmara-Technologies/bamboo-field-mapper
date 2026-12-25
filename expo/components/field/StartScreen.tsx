@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FarmerSheet } from "@/components/field/FarmerSheet";
 import { Text } from "@/components/ui/Text";
 import { activeFarmer, confirmStillMe, signOut, updateSettings, useField } from "@/lib/field/store";
+import { needsHelper } from "@/lib/field/network";
 import { groupFarmerId } from "@/lib/field/rules";
 import { tick } from "@/lib/haptics";
 import { languages, useT } from "@/lib/i18n";
@@ -28,6 +29,8 @@ export function StartScreen() {
   const field = useField();
   const farmer = activeFarmer(field);
   const [sheet, setSheet] = useState(false);
+  // A farmer from before this question existed answers it before going on.
+  const ask = farmer != null && needsHelper(farmer, field.helpers);
 
   return (
     <View className={`flex-1 ${ground}`}>
@@ -37,7 +40,7 @@ export function StartScreen() {
           <View className="min-h-[64px]" />
         ) : farmer ? (
           <>
-            <Pressable accessibilityRole="button" onPress={confirmStillMe} className={mainButton}>
+            <Pressable accessibilityRole="button" onPress={() => (ask ? setSheet(true) : confirmStillMe())} className={mainButton}>
               <Text numberOfLines={2} className={mainLabel}>{t("startContinue").replace("{name}", farmer.name || groupFarmerId(farmer.id))}</Text>
             </Pressable>
             <Pressable
@@ -76,7 +79,15 @@ export function StartScreen() {
           })}
         </View>
       </View>
-      <FarmerSheet open={sheet} onClose={() => setSheet(false)} />
+      <FarmerSheet
+        open={sheet}
+        onClose={() => setSheet(false)}
+        askHelper={ask}
+        onHelper={() => {
+          setSheet(false);
+          confirmStillMe();
+        }}
+      />
     </View>
   );
 }

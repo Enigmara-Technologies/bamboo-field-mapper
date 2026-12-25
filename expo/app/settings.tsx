@@ -74,6 +74,18 @@ export default function SettingsScreen() {
         </Pressable>
         <Text className="mt-stack text-[15px] leading-[21px] text-muted-foreground">{t("handOverRule")}</Text>
 
+        {farmer?.role === "facilitator" || farmer?.role === "ambassador" ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push("/network")}
+            className="mt-group min-h-[56px] flex-row items-center gap-item rounded-card bg-card px-inset active:bg-secondary"
+          >
+            <SymbolView {...symbolProps("person.3")} size={22} tintColor={c.foreground} />
+            <Text className="flex-1 text-[17px] text-foreground">{t("myNetwork")}</Text>
+            <SymbolView {...symbolProps("chevron.right")} size={18} tintColor={c.mutedForeground} />
+          </Pressable>
+        ) : null}
+
         <Pressable
           accessibilityRole="button"
           onPress={() => router.push("/offline-map")}
@@ -111,7 +123,14 @@ export default function SettingsScreen() {
 
         <Text className="mt-pause text-center text-[13px] font-bold tracking-[2px] text-muted-foreground">BAMBOO SYNERGY TECHNOLOGY</Text>
       </ScrollView>
-      <FarmerSheet open={farmerOpen} onClose={() => setFarmerOpen(false)} />
+      <FarmerSheet
+        open={farmerOpen}
+        onClose={() => setFarmerOpen(false)}
+        onNetwork={() => {
+          setFarmerOpen(false);
+          router.push("/network");
+        }}
+      />
       <ConfirmDelete
         open={clearing}
         title={t("removeSentAsk")}

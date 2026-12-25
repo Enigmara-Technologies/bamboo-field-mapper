@@ -1,5 +1,5 @@
 import { plotClumps } from "./areas";
-import type { AreaRecord, FarmerStats, FieldRecord, RejectReason, SharedGrid } from "./types";
+import type { AreaRecord, FarmerStats, FieldRecord, Helper, RejectReason, SharedGrid } from "./types";
 
 /** The Geode Protocol grid drawn on the map: H3 resolution 14. */
 export const GEODE_RES = 14;
@@ -146,6 +146,7 @@ export interface GridUpdate {
   currency?: unknown;
   paymentMonths?: unknown;
   farmer?: unknown;
+  facilitators?: unknown;
 }
 
 const isCell = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{15}$/.test(v);
@@ -163,6 +164,8 @@ export function mergeGrid(current: SharedGrid, update: GridUpdate, now: number):
     ratePerClump: validRate(update.monthlyRatePerClump) ? update.monthlyRatePerClump : (current.ratePerClump ?? null),
     currency: validCurrency(update.currency) ? update.currency : (current.currency ?? DEFAULT_CURRENCY),
     paymentMonths: validMonths(update.paymentMonths) ? update.paymentMonths : (current.paymentMonths ?? DEFAULT_PAYMENT_MONTHS),
+    // The server sends the whole list each time; an answer without one keeps what the phone has.
+    helpers: helperList(update.facilitators) ?? current.helpers ?? [],
   };
 }
 
@@ -197,6 +200,25 @@ export function normaliseFarmerId(raw: string): string {
 export function validFarmerId(id: string): boolean {
   return /^[0-9A-HJKMNP-TV-Z]{8}$/.test(id);
 }
+/** The facilitators and ambassadors the server lists, or null when it sent no list. Entries it got wrong are left out. */
+export function helperList(value: unknown): Helper[] | null {
+  if (!Array.isArray(value)) return null;
+  const seen = new Set<string>();
+  const out: Helper[] = [];
+  for (const v of value as { id?: unknown; name?: unknown; place?: unknown; role?: unknown }[]) {
+    if (!v || typeof v.id !== "string" || !validFarmerId(v.id) || seen.has(v.id)) continue;
+    if (typeof v.name !== "string" || !v.name.trim()) continue;
+    seen.add(v.id);
+    out.push({
+      id: v.id,
+      name: v.name.trim(),
+      place: typeof v.place === "string" && v.place.trim() ? v.place.trim() : undefined,
+      role: v.role === "ambassador" ? "ambassador" : "facilitator",
+    });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
 /** An ID in the groups people read out: 7K9N 4M2B. IDs of another shape are shown as they are. */
 export function groupFarmerId(id: string): string {
   return validFarmerId(id) ? `${id.slice(0, 4)} ${id.slice(4)}` : id;

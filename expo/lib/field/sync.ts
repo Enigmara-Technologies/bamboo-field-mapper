@@ -5,8 +5,9 @@ import { mediaUri } from "./disk";
 import { tr } from "../i18n";
 import { chime, ring } from "./alarm";
 import { plotAnswer, waitingPlots } from "./areas";
+import { linkAnswer, NETWORK_FRESH_MS, parseNetwork } from "./network";
 import { connectionStep, rejectReason, waitingToSend, type GridUpdate } from "./rules";
-import { applyGrid, dropPlot, getState, gridCursor, patchPlot, patchRecord } from "./store";
+import { applyGrid, dropPlot, getState, gridCursor, patchFarmer, patchPlot, patchRecord } from "./store";
 import type { AreaRecord, FieldRecord, RejectReason } from "./types";
 
 // The Bamboo Synergy Technologies server. The key is the public one that ships in that project's web pages.
@@ -14,6 +15,8 @@ const SERVER = "https://c--3ea619f9-8fa1-4221-9195-0134bbbfee6c-prod.lovable.clo
 const INTAKE_URL = `${SERVER}/functions/v1/field-intake`;
 const AREA_URL = `${SERVER}/functions/v1/field-area`;
 const GRID_URL = `${SERVER}/functions/v1/field-grid`;
+const LINK_URL = `${SERVER}/functions/v1/field-link`;
+const NETWORK_URL = `${SERVER}/functions/v1/field-network`;
 const PUBLIC_KEY = "sb_publishable_FhZNAz8f91XWWlf0FGxmvg_OqhBFaiy";
 
 export type SyncPhase = "idle" | "sending" | "offline" | "serverNotReady" | "needsFarmerId" | "refused";
@@ -193,6 +196,60 @@ async function pullGrid(farmerId: string): Promise<"ok" | "offline" | "serverNot
   return "ok";
 }
 
+/**
+ * Tell the server who helped each farmer sign up. A few bytes, so it needs no agreement from the farmer.
+ * The link counts as sent only when the server confirms it for that farmer; the server keeps the first one it was given.
+ */
+async function pushLinks(): Promise<void> {
+  for (const farmer of getState().settings.farmers) {
+    if (!farmer.helper || farmer.helperSent) continue;
+    try {
+      const res = await post(
+        LINK_URL,
+        JSON.stringify({ farmerId: farmer.id, farmerName: farmer.name || undefined, farmerTemporary: farmer.temporary === true, facilitatorId: farmer.helper.id }),
+        () => {},
+      );
+      // The server is not ready for this yet: the choice waits on the phone.
+      if (res.status === 404) return;
+      const reason = (res.body as { reason?: unknown } | null)?.reason;
+      if (res.status === 422 && (reason === "facilitator_unknown" || reason === "self")) {
+        // Nobody at BST has that ID: the farmer is asked again.
+        await patchFarmer(farmer.id, { helper: undefined, helperSent: false, helperRefused: true });
+        continue;
+      }
+      const answer = res.status >= 200 && res.status < 300 ? linkAnswer(res.body, farmer.id) : null;
+      if (answer) await patchFarmer(farmer.id, { helper: answer.helper, helperSent: answer.helper != null, helperRefused: false });
+    } catch {
+      return;
+    }
+  }
+}
+
+/** Download what the server counts for a facilitator's or ambassador's farmers. */
+async function pullNetwork(farmerId: string): Promise<"ok" | "offline" | "serverNotReady" | "refused"> {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), 30000);
+  try {
+    const res = await fetch(`${NETWORK_URL}?id=${encodeURIComponent(farmerId)}`, { headers: { apikey: PUBLIC_KEY }, signal: abort.signal });
+    if (res.status === 404) return "serverNotReady";
+    if (!res.ok) return "refused";
+    const network = parseNetwork(await res.json().catch(() => null), Date.now());
+    if (!network) return "refused";
+    await patchFarmer(farmerId, { network, role: network.role });
+    return "ok";
+  } catch {
+    return "offline";
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The signed-in facilitator or ambassador asked for their network again. */
+export function refreshNetwork(): Promise<"ok" | "offline" | "serverNotReady" | "refused"> {
+  const id = getState().settings.farmerId;
+  return id ? pullNetwork(id) : Promise.resolve("refused");
+}
+
 let running = false;
 let again = false;
 // The farmer said yes to sending on this connection. Losing the connection ends it.
@@ -218,6 +275,11 @@ export async function runSync(force = false): Promise<void> {
   try {
     // First what others registered, so the phone blocks those cells as early as it can.
     const pulled = await pullGrid(farmerId);
+    if (pulled === "ok") {
+      await pushLinks();
+      const me = getState().settings.farmers.find((f) => f.id === farmerId);
+      if (me && me.role && me.role !== "farmer" && Date.now() - (me.network?.at ?? 0) > NETWORK_FRESH_MS) await pullNetwork(farmerId);
+    }
     const waiting = waitingToSend(getState().records);
     // "Online" means BST's server answered: only then is there anything to send to.
     const online = pulled === "ok" || pulled === "refused";

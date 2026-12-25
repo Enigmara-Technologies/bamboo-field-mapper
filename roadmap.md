@@ -26,3 +26,5 @@
 - [x] Plots: draw an outline, clumps placed automatically, list, edit corners, delete, sent with the other records
 - [ ] Back office side of plots: `field-area` function, plot tables, admin Plots view and the farmer's "My bamboo land" (waits on: user pasting `bst-field-areas-request.md` from Files into the "Bamboo Synergy Technologies" project)
 - [ ] Plot drawing on the satellite map and dragging a corner checked on a real phone (waits on: iPhone/Android build and install)
+- [x] Farmers name the facilitator or ambassador who helped them sign up (required); "My network" page for facilitators and ambassadors
+- [ ] Back office side of facilitators: links, admin reassignment of farmers and of facilitators' ambassadors, terms, incentive ledger, `field-link` and `field-network` (waits on: user pasting `bst-field-facilitators-request.md` from Files into the "Bamboo Synergy Technologies" project)

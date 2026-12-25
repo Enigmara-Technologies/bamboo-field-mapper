@@ -111,6 +111,7 @@ export default function RootLayout() {
                     <Stack.Screen name="offline-map" options={{ headerShown: true }} />
                     <Stack.Screen name="areas" options={{ headerShown: true }} />
                     <Stack.Screen name="area" />
+                    <Stack.Screen name="network" options={{ headerShown: true }} />
                   </Stack>
                 </ExpandHost>
                 <SyncPanel />

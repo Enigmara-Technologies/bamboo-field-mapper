@@ -14,6 +14,7 @@ import { Text } from "@/components/ui/Text";
 import { useToast } from "@/components/ui/Toast";
 import { bambooIndex, blockFor, cellAt, cellCentre, cellStepM, freeCellNear } from "@/lib/field/h3";
 import { otherPlotCells, plotCells, plotClumps, waitingPlots } from "@/lib/field/areas";
+import { networkEarnings } from "@/lib/field/network";
 import { ImagePicker } from "@/lib/field/native";
 import {
   canRegister, clumpCount, DEFAULT_RATE_PER_CLUMP, estimateEarnings, farmerRecords, formatMoney, gpsQuality, groupCell, groupFarmerId,
@@ -384,11 +385,37 @@ function WalkScreen() {
           </Text>
           <SymbolView {...symbolProps("chevron.right")} size={18} tintColor={c.primary} />
         </Pressable>
+        {farmer?.role === "facilitator" || farmer?.role === "ambassador" ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t("myNetwork")}
+            onPress={() => router.push("/network")}
+            className="mt-stack min-h-[52px] flex-row items-center gap-stack rounded-control bg-secondary px-inset py-stack active:opacity-70"
+          >
+            <SymbolView {...symbolProps("person.3")} size={22} tintColor={c.foreground} />
+            <Text numberOfLines={1} className="flex-1 text-[15px] font-semibold text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
+              {farmer.network ? t("networkStrip").replace("{n}", String(farmer.network.farmers)) : t("myNetwork")}
+            </Text>
+            {farmer.network ? (
+              <Text className="flex-shrink text-right text-[15px] font-bold text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
+                ≈ {t("perMonth").replace("{a}", formatMoney(networkEarnings(farmer.network).possible, farmer.network.currency))}
+              </Text>
+            ) : null}
+            <SymbolView {...symbolProps("chevron.right")} size={18} tintColor={c.mutedForeground} />
+          </Pressable>
+        ) : null}
         </>
         )}
       </View>
 
-      <FarmerSheet open={farmerOpen} onClose={() => setFarmerOpen(false)} />
+      <FarmerSheet
+        open={farmerOpen}
+        onClose={() => setFarmerOpen(false)}
+        onNetwork={() => {
+          setFarmerOpen(false);
+          router.push("/network");
+        }}
+      />
       <AlertPrimer />
       <EarningsSheet
         open={earningsOpen}

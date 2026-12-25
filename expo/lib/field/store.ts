@@ -2,12 +2,13 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useSyncExternalStore } from "react";
 
 import { nextPlotNumber } from "./areas";
+import { farmerLink } from "./network";
 import { keepMedia, loadAll, loadAreas, loadGrid, removeArea, removeRecord, saveArea as writeArea, saveGrid, saveRecord } from "./disk";
 import {
-  DEFAULT_CURRENCY, DEFAULT_MIN_SPACING_M, DEFAULT_PAYMENT_MONTHS, farmerStats, mergeGrid, newId, PLANT_RES,
+  DEFAULT_CURRENCY, DEFAULT_MIN_SPACING_M, DEFAULT_PAYMENT_MONTHS, farmerStats, helperList, mergeGrid, newId, PLANT_RES,
   validCurrency, validMonths, validRate, validSpacing, type GridUpdate,
 } from "./rules";
-import type { AreaRecord, Farmer, FieldRecord, RecordKind, SharedGrid } from "./types";
+import type { AreaRecord, Farmer, FieldRecord, Helper, RecordKind, SharedGrid } from "./types";
 
 export type Language = "en" | "fil";
 export interface Settings {
@@ -36,6 +37,8 @@ interface State {
   ratePerClump: number | null;
   currency: string;
   paymentMonths: number;
+  /** BST's facilitators and ambassadors, as last downloaded. */
+  helpers: Helper[];
 }
 
 const SETTINGS_KEY = "bst-field/settings";
@@ -52,6 +55,7 @@ let state: State = {
   ratePerClump: null,
   currency: DEFAULT_CURRENCY,
   paymentMonths: DEFAULT_PAYMENT_MONTHS,
+  helpers: [],
 };
 const listeners = new Set<() => void>();
 
@@ -62,6 +66,7 @@ const gridView = (g: SharedGrid) => ({
   ratePerClump: g.ratePerClump ?? null,
   currency: g.currency ?? DEFAULT_CURRENCY,
   paymentMonths: g.paymentMonths ?? DEFAULT_PAYMENT_MONTHS,
+  helpers: g.helpers ?? [],
 });
 
 /** Give records that have no farmer yet to this one. Each is rewritten on the phone before it counts. */
@@ -135,6 +140,7 @@ export function initStore(): Promise<void> {
           ratePerClump: validRate(saved.ratePerClump) ? saved.ratePerClump : null,
           currency: validCurrency(saved.currency) ? saved.currency : DEFAULT_CURRENCY,
           paymentMonths: validMonths(saved.paymentMonths) ? saved.paymentMonths : DEFAULT_PAYMENT_MONTHS,
+          helpers: helperList(saved.helpers) ?? [],
         };
       }
     } catch {
@@ -161,9 +167,35 @@ export async function applyGrid(update: GridUpdate, farmerId = "") {
   grid = next;
   set(gridView(next));
   const stats = farmerId ? farmerStats(update.farmer, Date.now()) : null;
-  if (stats && state.settings.farmers.some((f) => f.id === farmerId)) {
-    await updateSettings({ farmers: state.settings.farmers.map((f) => (f.id === farmerId ? { ...f, stats } : f)) });
+  const known = state.settings.farmers.find((f) => f.id === farmerId);
+  if (!stats || !known) return;
+  const patch: Partial<Farmer> = { stats };
+  const link = farmerLink(update.farmer);
+  if (link) {
+    patch.role = link.role;
+    // The server's link is the one that counts. A choice made on this phone that has not gone up yet is kept until it has.
+    if (link.helper !== undefined && !(known.helper && !known.helperSent)) {
+      patch.helper = link.helper;
+      patch.helperSent = link.helper != null;
+      if (link.helper) patch.helperRefused = false;
+    }
   }
+  await patchFarmer(farmerId, patch);
+}
+
+/** Change what the phone knows about someone who signed in on it. */
+export async function patchFarmer(id: string, patch: Partial<Farmer>) {
+  if (!state.settings.farmers.some((f) => f.id === id)) return;
+  await updateSettings({ farmers: state.settings.farmers.map((f) => (f.id === id ? { ...f, ...patch } : f)) });
+}
+
+/**
+ * The farmer says who helped them sign up. It can be said once: after the server holds a link, only BST can change it.
+ */
+export async function setHelper(farmerId: string, helper: { id: string; name: string }) {
+  const farmer = state.settings.farmers.find((f) => f.id === farmerId);
+  if (!farmer || (farmer.helper && farmer.helperSent) || helper.id === farmerId) return;
+  await patchFarmer(farmerId, { helper, helperSent: false, helperRefused: false });
 }
 
 /** The farmer signed in right now, or null. */
@@ -172,9 +204,16 @@ export function activeFarmer(s: State = state): Farmer | null {
 }
 
 /** Sign a farmer in on this phone. Works with no internet; the server checks the ID when records arrive. */
-export async function signIn(input: { id: string; name: string; temporary?: boolean }) {
+export async function signIn(input: { id: string; name: string; temporary?: boolean; helper?: { id: string; name: string } }) {
+  const { helper, ...who } = input;
   const known = state.settings.farmers.find((f) => f.id === input.id);
-  const farmer: Farmer = { ...known, ...input, name: input.name || known?.name || "", addedAt: known?.addedAt ?? Date.now() };
+  const farmer: Farmer = { ...known, ...who, name: input.name || known?.name || "", addedAt: known?.addedAt ?? Date.now() };
+  // Who helped is said once: a link the server already holds, or an earlier answer on this phone, stays.
+  if (helper && known?.helper == null && helper.id !== input.id) {
+    farmer.helper = helper;
+    farmer.helperSent = false;
+    farmer.helperRefused = false;
+  }
   const farmers = [...state.settings.farmers.filter((f) => f.id !== input.id), farmer];
   await updateSettings({ farmers, farmerId: input.id, activeSince: Date.now() });
   set({ entered: true });

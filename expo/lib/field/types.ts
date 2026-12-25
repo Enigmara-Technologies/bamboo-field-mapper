@@ -42,6 +42,52 @@ export interface SharedGrid {
   ratePerClump?: number | null;
   currency?: string;
   paymentMonths?: number;
+  /** BST's facilitators and ambassadors, for the "who helped you sign up" choice. Kept so it works with no internet. */
+  helpers?: Helper[];
+}
+
+/** A facilitator or ambassador a farmer can name as the person who helped them sign up. */
+export interface Helper {
+  id: string;
+  name: string;
+  /** Where they work, for telling two people with the same name apart. */
+  place?: string;
+  role: "facilitator" | "ambassador";
+}
+
+export type Role = "farmer" | "facilitator" | "ambassador";
+
+/** One farmer in a facilitator's network, as the server counts them. */
+export interface NetworkFarmer {
+  id: string;
+  name: string;
+  registered: number;
+  approved: number;
+  /** Clumps still waiting for BST's check. */
+  pending: number;
+  /** Clumps BST did not accept. */
+  rejected: number;
+}
+
+/** What the server last said about the farmers a facilitator or ambassador signed up. */
+export interface Network {
+  role: "facilitator" | "ambassador";
+  /** Paid per approved clump each month for farmers signed up directly. */
+  directRate: number;
+  /** Paid to an ambassador per approved clump each month for the farmers of the facilitators they oversee. */
+  supervisionRate: number;
+  currency: string;
+  months: number;
+  farmers: number;
+  farmersWithClumps: number;
+  registered: number;
+  approved: number;
+  pending: number;
+  rejected: number;
+  /** Only for ambassadors: the facilitators they oversee and those facilitators' farmers. */
+  supervised: { facilitators: number; farmers: number; registered: number; approved: number } | null;
+  list: NetworkFarmer[];
+  at: number;
 }
 
 /** What the server last said about a farmer. */
@@ -62,6 +108,18 @@ export interface Farmer {
   temporary?: boolean;
   addedAt: number;
   stats?: FarmerStats;
+  /**
+   * Who helped this farmer sign up. Not set or null: not answered yet, or the server holds no link.
+   * Once the server holds a link it is the server's that shows here, also after BST changed it.
+   */
+  helper?: { id: string; name: string } | null;
+  /** The server has confirmed the link. */
+  helperSent?: boolean;
+  /** The server did not know the ID the farmer gave for their helper: the farmer is asked again. */
+  helperRefused?: boolean;
+  /** What this person is at BST, as the server last said. */
+  role?: Role;
+  network?: Network;
 }
 
 /** A plot: an outline the farmer drew, filled by the app with bamboo at the planting distance. One file on the phone each. */
