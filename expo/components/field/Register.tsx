@@ -16,6 +16,7 @@ import { checkInvite, sendRegistration } from "@/lib/field/register";
 import { groupFarmerId, newId } from "@/lib/field/rules";
 import { confirmStillMe, forgetRegistered, keepRegistered, updateSettings, useField } from "@/lib/field/store";
 import { runSync, useSync } from "@/lib/field/sync";
+import { teamTokenFromScan } from "@/lib/field/team";
 import { success, tick } from "@/lib/haptics";
 import { languages, useT, type Key } from "@/lib/i18n";
 import { symbolProps } from "@/lib/symbols";
@@ -42,13 +43,15 @@ interface Props {
   initialCode?: string;
   /** A helper registers other people on their own phone: nobody registered here becomes the phone's farmer. */
   assisted?: boolean;
+  /** The person pasted or scanned BST's own invitation for a Facilitator or Ambassador: that sign-up is another one. */
+  onTeam?: (token: string) => void;
 }
 
 /**
  * Joining with an invite code: code, details, photo, terms, done. It works only with internet, and nothing the person
  * types or photographs is written to the phone: it lives on these screens until it is sent, then it is gone.
  */
-export function Register({ open, onClose, initialCode, assisted }: Props) {
+export function Register({ open, onClose, initialCode, assisted, onTeam }: Props) {
   const t = useT();
   const c = useThemeColors();
   const insets = useSafeAreaInsets();
@@ -221,6 +224,7 @@ export function Register({ open, onClose, initialCode, assisted }: Props) {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
         {step === "scan" ? (
           <QrScanner
+            onTeam={onTeam}
             onBack={() => setStep("code")}
             onCode={(code) => {
               setStep("code");
@@ -268,7 +272,10 @@ export function Register({ open, onClose, initialCode, assisted }: Props) {
                 <Input
                   value={codeText}
                   onChangeText={(v) => {
-                    setCodeText(v);
+                    // A pasted invitation link from BST is a different sign-up.
+                    const team = onTeam ? teamTokenFromScan(v) : null;
+                    if (team) return onTeam?.(team);
+                    setCodeText(onTeam ? v : v.slice(0, INVITE_LENGTH + 3));
                     setCodeProblem(null);
                   }}
                   placeholder="ABC-DEF"
@@ -276,7 +283,6 @@ export function Register({ open, onClose, initialCode, assisted }: Props) {
                   autoCapitalize="characters"
                   autoCorrect={false}
                   autoComplete="off"
-                  maxLength={INVITE_LENGTH + 3}
                   onSubmitEditing={() => check(codeText)}
                   className="min-h-[64px] text-center text-[28px] font-bold tracking-[4px]"
                   style={{ fontFamily: mono }}
@@ -295,6 +301,7 @@ export function Register({ open, onClose, initialCode, assisted }: Props) {
                   <SymbolView {...symbolProps("qrcode")} size={22} tintColor={c.foreground} />
                   <Text className="text-[17px] font-semibold text-foreground">{t("regScan")}</Text>
                 </Pressable>
+                {onTeam ? <Text className="mt-inset text-[15px] leading-[21px] text-muted-foreground">{t("regTeamHint")}</Text> : null}
               </>
             ) : null}
 

@@ -1,3 +1,11 @@
 # BST Field: releasing
 
 - Android releases are built by `.github/workflows/android-release.yml` (manual run), signed with the key pinned in `expo/release-cert.sha256`; `android.versionCode` in `expo/app.json` is at least `versionCodeFor(version)` and `android.package` never changes. Why: phones accept an update only with the same key, package and a rising version code.
+
+# BST Field: BST accounts
+
+- Team sign-up (`team.ts`, `teamApi.ts`, `TeamRegister.tsx`) uses the BST project's `team-invitations` function with the admin's 64-character invitation token and shows BST's helper terms from `helper_terms_config`; farmer sign-up (`invite.ts`) shows the terms `field-invite` sends. Why: the two groups agree to different operators' terms.
+- Badge and file vault (`account.ts`, `badge.ts`, `vault.ts`) go through `authed`/`helperPass` in `helperSession.ts` and keep nothing on the phone; vault deletes go through `ConfirmDelete`. Why: private data on shared phones.
+- Printing is `printing.ts` (`printing.web.ts` in the browser build); new native modules stay behind `native.ts`. Why: a build without the module must show a message, not close.
+- Never write a regular expression like `/[-:T]/` in app code: Tailwind reads `[a:b]` as a class and the native build fails. Why: it broke the build once.
+

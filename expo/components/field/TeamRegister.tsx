@@ -178,7 +178,7 @@ export function TeamRegister({ open, token, onClose, onBadge }: Props) {
   const leave = () => {
     onClose();
     // Someone who registered and was signed in goes straight on.
-    if (step === "done" && done?.id) confirmStillMe();
+    if (step === "done" && done?.id) confirmStillMe().then(() => runSync());
   };
   const back = () => {
     if (step === "invite" || step === "done") return leave();

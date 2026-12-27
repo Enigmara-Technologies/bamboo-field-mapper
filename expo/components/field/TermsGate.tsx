@@ -1,12 +1,14 @@
 import { SymbolView } from "expo-symbols";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Modal, Pressable, ScrollView, View } from "react-native";
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Input } from "@/components/ui/Input";
 import { Text } from "@/components/ui/Text";
 import { useToast } from "@/components/ui/Toast";
 import { loadTerms, sendAgreement } from "@/lib/field/appCheck";
-import { canAgree, type TermsDoc } from "@/lib/field/release";
+import { helperPass, onePass, useHelper } from "@/lib/field/helperSession";
+import { agreeNeedsAccount, canAgree, type TermsDoc } from "@/lib/field/release";
 import { newId } from "@/lib/field/rules";
 import { activeFarmer, signOut, useField } from "@/lib/field/store";
 import { success, tick } from "@/lib/haptics";
@@ -21,6 +23,9 @@ const quiet = "min-h-[56px] items-center justify-center rounded-control bg-secon
  * Over every screen while the back office says the signed-in person has not agreed to the current terms: they read
  * them, tick the boxes themselves and agree, or sign out. Nothing recorded on the phone is touched, and nothing new
  * can be recorded under their name until they have agreed. It needs internet: the terms come from the back office.
+ * The back office picks the terms by who the person is: a farmer reads the registration terms of the operator that
+ * registers farmers, a Facilitator or Ambassador reads BST's own terms for them. A farmer agrees with their ID;
+ * everyone else has a BST account and shows it is theirs with its email and password, which are not kept.
  */
 export function TermsGate() {
   const t = useT();
@@ -39,6 +44,11 @@ export function TermsGate() {
   const [sending, setSending] = useState(false);
   // One number for one agreement: a second try after a lost answer is not counted twice.
   const requestId = useRef(newId());
+  const helper = useHelper();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  // Someone already signed in to their BST account on this phone is not asked for it again.
+  const askAccount = agreeNeedsAccount(me?.role) && helper.status !== "in";
 
   const load = useCallback(async () => {
     if (!farmerId) return;
@@ -59,6 +69,8 @@ export function TermsGate() {
   useEffect(() => {
     setDoc(null);
     setTicked([]);
+    setEmail("");
+    setPassword("");
     if (due) load();
   }, [due, load]);
 
@@ -66,8 +78,19 @@ export function TermsGate() {
     if (!doc || !canAgree(doc, ticked)) return;
     setSending(true);
     setProblem(null);
-    const res = await sendAgreement({ farmerId, doc, ticked, locale, requestId: requestId.current });
+    let pass: string | undefined;
+    if (agreeNeedsAccount(me?.role)) {
+      const got = askAccount ? await onePass(email, password) : await helperPass();
+      const token = typeof got === "string" ? got : got.token;
+      if (token === "wrong" || token === "offline" || token === "failed" || token === "ended") {
+        setSending(false);
+        return setProblem(token === "wrong" ? "hWrong" : token === "offline" ? "termsOffline" : "termsAccountHint");
+      }
+      pass = token;
+    }
+    const res = await sendAgreement({ farmerId, doc, ticked, locale, requestId: requestId.current, pass });
     setSending(false);
+    setPassword("");
     if (res === "ok") {
       success();
       toast.show({ message: t("termsThanks") });
@@ -75,15 +98,16 @@ export function TermsGate() {
       await load();
       setProblem("termsChangedAgain");
     } else {
-      setProblem(res === "offline" ? "termsOffline" : "termsNotSent");
+      setProblem(res === "offline" ? "termsOffline" : res === "account" ? "termsAccountHint" : "termsNotSent");
     }
   };
-  const ready = doc != null && canAgree(doc, ticked);
+  const ready = doc != null && canAgree(doc, ticked) && (!askAccount || (email.trim().length > 3 && password.length > 0));
 
   return (
     <Modal visible={due != null} animationType="none" onRequestClose={() => {}}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
       <View testID="terms-gate" className="flex-1 bg-background">
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: insets.top + 24, paddingBottom: insets.bottom + 32 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingTop: insets.top + 24, paddingBottom: insets.bottom + 32 }}>
         <SymbolView {...symbolProps("doc.text")} size={40} tintColor={c.primary} />
         <Text className="mt-item text-[28px] font-bold leading-[34px] text-foreground">{t("termsNewTitle")}</Text>
         <Text className="mt-stack text-[17px] leading-[24px] text-muted-foreground">{t("termsNewBody")}</Text>
@@ -127,6 +151,15 @@ export function TermsGate() {
                 </Pressable>
               );
             })}
+            {askAccount ? (
+              <View className="mt-inset">
+                <Text className="text-[15px] leading-[21px] text-muted-foreground">{t("termsAccountHint")}</Text>
+                <Text className="mb-inline mt-item text-[15px] font-semibold text-foreground">{t("hEmail")}</Text>
+                <Input value={email} onChangeText={setEmail} accessibilityLabel={t("hEmail")} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="username" className="min-h-[56px] text-[17px]" />
+                <Text className="mb-inline mt-item text-[15px] font-semibold text-foreground">{t("hPassword")}</Text>
+                <Input value={password} onChangeText={setPassword} accessibilityLabel={t("hPassword")} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="current-password" textContentType="password" className="min-h-[56px] text-[17px]" />
+              </View>
+            ) : null}
           </>
         ) : null}
 
@@ -155,6 +188,7 @@ export function TermsGate() {
         </View>
       </ScrollView>
       </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

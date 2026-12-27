@@ -41,3 +41,10 @@
 
 - [x] Self-distribution: automatic signed Android build on GitHub, permanent signing key, version code rule, release guide
 - [ ] First GitHub release: connect the project to the public GitHub repository, add the four signing secrets, run the build (waits on: owner; the build has not run on GitHub yet)
+- [x] Sign-up in the app for Facilitators and Ambassadors with BST's invitation link, and sign-in with email and password from the start screen
+- [x] Badge in the app (show, print, share as PDF) and file vault (list, open, add, photograph, delete)
+- [x] Facilitators and Ambassadors agree to BST's own terms in the app; farmers keep the Missouri operator's terms
+- [ ] Final terms without draft wording, "Open in the BST Field app" button and QR on the invitation (waits on: user pasting `bst-field-team-terms-request.md` from Files into the "Bamboo Synergy Technologies" project)
+- [ ] Team sign-up, badge printing and vault upload tried against the live back office and on a real Android phone (waits on: a real invitation from the admin and release 1.2.0)
+- [ ] Team members' vaults ("My Team") in the app (waits on: owner deciding whether it is needed beyond the own vault)
+

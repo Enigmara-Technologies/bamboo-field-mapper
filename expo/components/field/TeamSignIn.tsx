@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/Input";
 import { Text } from "@/components/ui/Text";
 import { helperNow, helperSignIn } from "@/lib/field/helperSession";
 import { enterAsHelper } from "@/lib/field/store";
+import { runSync } from "@/lib/field/sync";
 import { success } from "@/lib/haptics";
 import { useT, type Key } from "@/lib/i18n";
 
@@ -45,6 +46,8 @@ export function TeamSignIn({ open, onClose }: { open: boolean; onClose: () => vo
       setPassword("");
       success();
       await enterAsHelper({ id: me.id, name: me.name, role: me.role }).catch(() => setProblem("notSaved"));
+      // Ask the back office at once about this person's terms and the newest app.
+      runSync();
       setBusy(false);
       return;
     }

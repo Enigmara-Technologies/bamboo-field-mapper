@@ -122,6 +122,8 @@ export default function RootLayout() {
                     <Stack.Screen name="helper-people" options={{ headerShown: true }} />
                     <Stack.Screen name="helper-incentives" options={{ headerShown: true }} />
                     <Stack.Screen name="helper-facilitators" options={{ headerShown: true }} />
+                    <Stack.Screen name="badge" options={{ headerShown: true }} />
+                    <Stack.Screen name="vault" options={{ headerShown: true }} />
                   </Stack>
                 </ExpandHost>
                 <SyncPanel />

@@ -1,5 +1,5 @@
 import { useRouter, type Href } from "expo-router";
-import { SymbolView, type SFSymbol } from "expo-symbols";
+import { SymbolView, type AndroidSymbol, type SFSymbol } from "expo-symbols";
 import { useState } from "react";
 import { Linking, Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -19,11 +19,13 @@ import { useThemeColors } from "@/lib/theme";
 const DASHBOARD = "https://www.bamboosynergytec.com/dashboard";
 const mono = Platform.select({ ios: "Menlo", default: "monospace" });
 
-const tiles: Record<Tile, { icon: SFSymbol; title: Key; sub: Key; to?: Href; helper?: boolean }> = {
+const tiles: Record<Tile, { icon: SFSymbol; android?: AndroidSymbol; title: Key; sub: Key; to?: Href; helper?: boolean }> = {
   codes: { icon: "qrcode", title: "homeCodes", sub: "homeCodesSub", to: "/helper", helper: true },
   people: { icon: "person.2", title: "hMyPeople", sub: "homePeopleSub", to: "/helper-people", helper: true },
   facilitators: { icon: "person.3", title: "hMyFacilitators", sub: "homeFacilitatorsSub", to: "/helper-facilitators", helper: true },
   incentives: { icon: "banknote", title: "hMyIncentives", sub: "homeIncentivesSub", to: "/helper-incentives", helper: true },
+  badge: { icon: "person.text.rectangle", android: "badge", title: "homeBadge", sub: "homeBadgeSub", to: "/badge" },
+  vault: { icon: "folder", title: "homeVault", sub: "homeVaultSub", to: "/vault" },
   land: { icon: "leaf.fill", title: "homeLand", sub: "homeLandSub", to: "/walk" },
   plots: { icon: "map.fill", title: "plots", sub: "homePlotsSub", to: "/areas" },
   saved: { icon: "tray.fill", title: "saved", sub: "allSent", to: "/saved" },
@@ -86,7 +88,7 @@ export function RoleHome() {
                 onPress={() => open(key)}
                 className={first ? "min-h-[84px] flex-row items-center gap-item rounded-card bg-primary px-inset py-item active:opacity-80" : "min-h-[68px] flex-row items-center gap-item rounded-card bg-card px-inset py-item active:bg-secondary"}
               >
-                <SymbolView {...symbolProps(tile.icon)} size={first ? 30 : 24} tintColor={first ? c.primaryForeground : c.foreground} />
+                <SymbolView {...symbolProps(tile.icon, tile.android ? { android: tile.android } : {})} size={first ? 30 : 24} tintColor={first ? c.primaryForeground : c.foreground} />
                 <View className="flex-1">
                   <Text className={first ? "text-[20px] font-bold leading-[26px] text-primary-foreground" : "text-[17px] font-semibold leading-[22px] text-foreground"}>{t(tile.title)}</Text>
                   <Text className={first ? "mt-inline text-[15px] leading-[20px] text-primary-foreground" : "mt-inline text-[15px] leading-[20px] text-muted-foreground"}>{sub}</Text>

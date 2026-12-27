@@ -1,15 +1,18 @@
 import { Image } from "expo-image";
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { FarmerSheet } from "@/components/field/FarmerSheet";
 import { Register } from "@/components/field/Register";
+import { TeamRegister } from "@/components/field/TeamRegister";
+import { TeamSignIn } from "@/components/field/TeamSignIn";
 import { Text } from "@/components/ui/Text";
 import { activeFarmer, confirmStillMe, signOut, updateSettings, useField } from "@/lib/field/store";
 import { inviteFromScan } from "@/lib/field/invite";
 import { needsHelper } from "@/lib/field/network";
+import { teamTokenFromScan } from "@/lib/field/team";
 import { groupFarmerId } from "@/lib/field/rules";
 import { tick } from "@/lib/haptics";
 import { languages, useT } from "@/lib/i18n";
@@ -32,13 +35,19 @@ export function StartScreen() {
   const field = useField();
   const farmer = activeFarmer(field);
   const [sheet, setSheet] = useState(false);
+  const router = useRouter();
   const [joining, setJoining] = useState(false);
+  const [teamSignIn, setTeamSignIn] = useState(false);
+  // BST's own invitation for a Facilitator or Ambassador, from a link, a paste or a scan.
+  const [team, setTeam] = useState<string | null>(null);
   // The app was opened from an invite link: the code is already filled in.
   const { invite } = useLocalSearchParams<{ invite?: string }>();
   const linked = typeof invite === "string" ? inviteFromScan(invite) : null;
+  const linkedTeam = typeof invite === "string" && !linked ? teamTokenFromScan(invite) : null;
   useEffect(() => {
     if (linked && field.ready) setJoining(true);
-  }, [linked, field.ready]);
+    if (linkedTeam && field.ready) setTeam(linkedTeam);
+  }, [linked, linkedTeam, field.ready]);
   // A farmer from before this question existed answers it before going on.
   const ask = farmer != null && needsHelper(farmer, field.helpers);
 
@@ -69,6 +78,9 @@ export function StartScreen() {
             <Pressable accessibilityRole="button" onPress={() => setSheet(true)} className="mt-item min-h-[56px] items-center justify-center rounded-control bg-white/15 px-4 active:opacity-70">
               <Text className="text-[17px] font-semibold text-white">{t("startHaveId")}</Text>
             </Pressable>
+            <Pressable accessibilityRole="button" onPress={() => setTeamSignIn(true)} className="mt-stack min-h-[48px] items-center justify-center rounded-control px-4 active:bg-white/10">
+              <Text className="text-[15px] font-semibold text-white">{t("startTeamSignIn")}</Text>
+            </Pressable>
           </>
         )}
         <View className="mt-item flex-row justify-center gap-stack">
@@ -91,7 +103,17 @@ export function StartScreen() {
           })}
         </View>
       </View>
-      <Register open={joining} onClose={() => setJoining(false)} initialCode={linked ?? undefined} />
+      <Register
+        open={joining}
+        onClose={() => setJoining(false)}
+        initialCode={linked ?? undefined}
+        onTeam={(token) => {
+          setJoining(false);
+          setTeam(token);
+        }}
+      />
+      <TeamRegister open={team != null} token={team} onClose={() => setTeam(null)} onBadge={() => router.push("/badge")} />
+      <TeamSignIn open={teamSignIn} onClose={() => setTeamSignIn(false)} />
       <FarmerSheet
         open={sheet}
         onClose={() => setSheet(false)}

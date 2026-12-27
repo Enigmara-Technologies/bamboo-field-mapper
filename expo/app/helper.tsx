@@ -1,5 +1,5 @@
 import { Stack, useRouter } from "expo-router";
-import { SymbolView, type SFSymbol } from "expo-symbols";
+import { SymbolView, type AndroidSymbol, type SFSymbol } from "expo-symbols";
 import { useEffect, useState } from "react";
 import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Share, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -157,10 +157,12 @@ function Codes() {
     if (result !== "ok") toast.show({ message: t(result === "offline" ? "hOffline" : "hCloseFailed") });
   };
 
-  const links: { key: Key; icon: SFSymbol; to: "/helper-people" | "/helper-incentives" | "/helper-facilitators"; value?: string }[] = [
+  const links: { key: Key; icon: SFSymbol; android?: AndroidSymbol; to: "/helper-people" | "/helper-incentives" | "/helper-facilitators" | "/badge" | "/vault"; value?: string }[] = [
     { key: "hMyPeople", icon: "person.2", to: "/helper-people", value: formatCount(d.direct.people) },
     { key: "hMyIncentives", icon: "banknote", to: "/helper-incentives" },
     ...(d.facilitators ? [{ key: "hMyFacilitators" as Key, icon: "person.3" as SFSymbol, to: "/helper-facilitators" as const, value: formatCount(d.facilitators.length) }] : []),
+    { key: "homeBadge", icon: "person.text.rectangle", android: "badge", to: "/badge" },
+    { key: "homeVault", icon: "folder", to: "/vault" },
   ];
 
   const header = (
@@ -203,7 +205,7 @@ function Codes() {
           <View key={l.key}>
             {i ? <View className="ml-inset h-hairline bg-border" /> : null}
             <Pressable accessibilityRole="button" onPress={() => router.push(l.to)} className="min-h-[56px] flex-row items-center gap-item px-inset active:bg-secondary">
-              <SymbolView {...symbolProps(l.icon)} size={22} tintColor={c.foreground} />
+              <SymbolView {...symbolProps(l.icon, l.android ? { android: l.android } : {})} size={22} tintColor={c.foreground} />
               <Text className="flex-1 text-[17px] text-foreground">{t(l.key)}</Text>
               {l.value ? <Text className="text-[17px] text-muted-foreground" style={{ fontVariant: ["tabular-nums"] }}>{l.value}</Text> : null}
               <SymbolView {...symbolProps("chevron.right")} size={18} tintColor={c.mutedForeground} />
