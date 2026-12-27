@@ -8,7 +8,7 @@ import {
 const answer = (patch: Record<string, unknown> = {}) => ({
   ok: true, code: "K7M2QX", kind: "personal", event: null,
   facilitator: { id: "565THS4G", name: "Maria Santos", role: "facilitator", place: "Calapan" },
-  operator: "Field Registration Technologies LLC (Missouri, USA)", termsVersion: "2026-01-draft", appUrl: null,
+  operator: "Field Registration Technologies LLC (Missouri, USA)", termsVersion: "2026-12", appUrl: null,
   terms: { en: "English terms", fil: "Mga tuntunin" },
   decisions: [
     { id: "adult", required: true, en: "I am at least 18 years old.", fil: "18 taong gulang na ako." },
@@ -53,7 +53,7 @@ describe("invite codes", () => {
   test("the terms and boxes come from the back office's answer", () => {
     const invite = parseInvite(answer())!;
     expect(invite.facilitator).toEqual({ id: "565THS4G", name: "Maria Santos", role: "facilitator", place: "Calapan" });
-    expect(invite.termsVersion).toBe("2026-01-draft");
+    expect(invite.termsVersion).toBe("2026-12");
     expect(invite.terms.fil).toBe("Mga tuntunin");
     expect(invite.decisions.map((d) => d.id)).toEqual(["adult", "terms", "community"]);
   });
@@ -111,7 +111,7 @@ describe("registering a person", () => {
     const at = new Date(2026, 11, 27, 8, 0, 0);
     const body = registerBody({ requestId: "r-1", invite, details: { ...juan, fullName: "  Juan   Dela Cruz " }, locale: "fil", ticked: ["terms", "adult", "community"], photo: "abc", at });
     expect(body.fullName).toBe("Juan Dela Cruz");
-    expect(body.termsVersion).toBe("2026-01-draft");
+    expect(body.termsVersion).toBe("2026-12");
     expect(body.locale).toBe("fil");
     // A box the person was never shown is not sent, even if it was ticked before the tribe was removed.
     expect(body.consents).toEqual(["adult", "terms"]);
