@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { MenuAction } from "@/components/field/MenuAction";
 import { Text } from "@/components/ui/Text";
 import { formatCount } from "@/lib/field/areas";
 import { farmerNeed, sortNetwork } from "@/lib/field/network";
@@ -137,6 +138,7 @@ export default function NetworkScreen() {
   return (
     <View className="flex-1 bg-background">
       <Stack.Screen options={{ title: t("myNetwork") }} />
+      <MenuAction />
       <FlatList
         data={isTeam ? list : []}
         keyExtractor={(f) => f.id}

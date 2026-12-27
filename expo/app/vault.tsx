@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { FlatList, Linking, Modal, Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { MenuAction } from "@/components/field/MenuAction";
 import { AccountNeeded } from "@/components/field/AccountNeeded";
 import { ConfirmDelete } from "@/components/field/ConfirmDelete";
 import { Text } from "@/components/ui/Text";
@@ -96,6 +97,7 @@ export default function VaultScreen() {
     return (
       <View className="flex-1 bg-background">
         <Stack.Screen options={{ title: t("homeVault") }} />
+        <MenuAction />
         {helper.status === "out" ? <AccountNeeded /> : null}
       </View>
     );
@@ -104,6 +106,7 @@ export default function VaultScreen() {
   return (
     <View className="flex-1 bg-background">
       <Stack.Screen options={{ title: t("homeVault") }} />
+      <MenuAction />
       <FlatList
         data={view?.files ?? []}
         keyExtractor={(f) => f.id}

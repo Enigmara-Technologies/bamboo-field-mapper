@@ -20,12 +20,17 @@ const mono = Platform.select({ ios: "Menlo", default: "monospace" });
 const primaryButton = "min-h-[56px] items-center justify-center rounded-control bg-primary px-4";
 
 /**
- * Who holds the phone. Signing in needs no internet; signing out removes nothing, so the next farmer can start
- * at once and the first farmer's records are still sent under their own ID.
+ * Who holds the phone. Everyone signs in the same way, with their BST ID and name: what they are at BST decides
+ * what they find afterwards. Signing in needs no internet; signing out removes nothing, so the next person can start
+ * at once and the first person's records are still sent under their own ID.
  */
 interface Props {
   open: boolean;
   onClose: () => void;
+  /** A Facilitator or Ambassador hands the phone to a farmer: the sign-in shows although someone is signed in. */
+  switching?: boolean;
+  /** Offer the sign-in with email and password, for a Facilitator or Ambassador who does not know their BST ID. */
+  onEmail?: () => void;
   /** Open the pages for Facilitators and Ambassadors. */
   onHelperPages?: () => void;
   /** Open straight on the "who helped you" question for the signed-in farmer. */
@@ -34,7 +39,7 @@ interface Props {
   onHelper?: () => void;
 }
 
-export function FarmerSheet({ open, onClose, onHelperPages, askHelper, onHelper }: Props) {
+export function FarmerSheet({ open, onClose, switching, onEmail, onHelperPages, askHelper, onHelper }: Props) {
   const t = useT();
   const c = useThemeColors();
   const insets = useSafeAreaInsets();
@@ -44,34 +49,30 @@ export function FarmerSheet({ open, onClose, onHelperPages, askHelper, onHelper 
   // While the sheet slides away it keeps showing what it showed when it was closed.
   const shown = useRef(current);
   if (open) shown.current = current;
-  const farmer = shown.current;
+  // Handing the phone over: the person signed in now is not the one who signs in next. Kept while the sheet slides away.
+  const handing = useRef(Boolean(switching));
+  if (open) handing.current = Boolean(switching);
+  const farmer = handing.current ? null : shown.current;
+  const others = handing.current ? field.settings.farmers.filter((f) => f.id !== field.settings.farmerId) : field.settings.farmers;
   const [id, setId] = useState("");
   const [name, setName] = useState("");
-  const [helper, setHelperChoice] = useState<{ id: string; name: string } | undefined>(undefined);
   const [picking, setPicking] = useState(false);
-  // Someone from the list of earlier farmers who has not said yet who helped them.
-  const [asked, setAsked] = useState<{ id: string; name: string } | null>(null);
 
   useEffect(() => {
     if (!open) return;
     setId("");
     setName("");
-    setHelperChoice(undefined);
-    setAsked(null);
-    setPicking(Boolean(askHelper));
-  }, [open, askHelper]);
+    setPicking(Boolean(askHelper) && !switching);
+  }, [open, askHelper, switching]);
 
   const cleanId = normaliseFarmerId(id);
   const cleanName = name.trim().replace(/\s+/g, " ");
   const idOk = validFarmerId(cleanId);
-  // Not asked: someone who answered before on this phone, and BST's own facilitators and ambassadors.
-  const before = field.settings.farmers.find((f) => f.id === cleanId);
-  const returning = idOk && !needsHelper(before ?? { id: cleanId }, field.helpers);
-  const helperOk = returning || (helper !== undefined && helper.id !== cleanId);
-  const valid = cleanName.length >= 2 && idOk && helperOk;
+  // Nobody is asked what they are, or who helped them: the back office knows, and a farmer says it before recording.
+  const valid = cleanName.length >= 2 && idOk;
   const helperName = (h: { id: string; name: string }) => h.name || field.helpers.find((x) => x.id === h.id)?.name || groupFarmerId(h.id);
 
-  const start = async (who: { id: string; name: string; temporary?: boolean; helper?: { id: string; name: string } }) => {
+  const start = async (who: { id: string; name: string }) => {
     // Close first, so the sheet leaves as the form it was.
     onClose();
     try {
@@ -89,18 +90,17 @@ export function FarmerSheet({ open, onClose, onHelperPages, askHelper, onHelper 
   return (
     <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-        {picking ? (
+        {picking && farmer ? (
           <HelperPicker
-            farmerId={farmer ? farmer.id : asked ? asked.id : cleanId}
+            farmerId={farmer.id}
             onBack={() => {
               setPicking(false);
-              setAsked(null);
+              // Opened only for this question: leaving it unanswered leaves the sheet.
+              if (askHelper) onClose();
             }}
             onPick={(h) => {
               setPicking(false);
-              if (farmer) setHelper(farmer.id, h).then(onHelper, () => toast.show({ message: t("notSaved") }));
-              else if (asked) start({ ...asked, helper: h });
-              else setHelperChoice(h);
+              setHelper(farmer.id, h).then(onHelper, () => toast.show({ message: t("notSaved") }));
             }}
           />
         ) : farmer ? (
@@ -167,27 +167,22 @@ export function FarmerSheet({ open, onClose, onHelperPages, askHelper, onHelper 
         ) : (
           <FlatList
             className="flex-1 bg-background"
-            data={field.settings.farmers}
+            data={others}
             keyExtractor={(f) => f.id}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={padding}
             ListHeaderComponent={
               <View>
-                <Text className="text-[28px] font-bold leading-[34px] text-foreground">{t("signInTitle")}</Text>
-                <Text className="mt-stack text-[17px] leading-[24px] text-muted-foreground">{t("signInBody")}</Text>
-                {field.settings.farmers.length ? (
+                <Text className="text-[28px] font-bold leading-[34px] text-foreground">{t(handing.current ? "switchTitle" : "signInTitle")}</Text>
+                <Text className="mt-stack text-[17px] leading-[24px] text-muted-foreground">{t(handing.current ? "switchBody" : "signInBody")}</Text>
+                {others.length ? (
                   <Text className="mb-stack mt-group text-[15px] font-semibold text-muted-foreground">{t("onThisPhoneBefore")}</Text>
                 ) : null}
               </View>
             }
             ItemSeparatorComponent={() => <View className="h-hairline bg-border" />}
             renderItem={({ item }) => (
-              <Pressable accessibilityRole="button" onPress={() => {
-                  if (!needsHelper(item, field.helpers)) return start({ id: item.id, name: item.name });
-                  setAsked({ id: item.id, name: item.name });
-                  setPicking(true);
-                }}
-                className="min-h-[64px] flex-row items-center gap-item active:bg-secondary">
+              <Pressable accessibilityRole="button" onPress={() => start({ id: item.id, name: item.name })} className="min-h-[64px] flex-row items-center gap-item active:bg-secondary">
                 <SymbolView {...symbolProps("person.fill")} size={24} tintColor={c.foreground} />
                 <View className="flex-1">
                   <Text className="text-[17px] font-semibold text-foreground">{item.name || item.id}</Text>
@@ -225,29 +220,20 @@ export function FarmerSheet({ open, onClose, onHelperPages, askHelper, onHelper 
                   textContentType="name"
                   className="min-h-[56px] text-[17px]"
                 />
-                {returning ? null : (
-                  <>
-                    <Text className="mb-inline mt-inset text-[15px] font-semibold text-foreground">{t("helperQuestion")}</Text>
-                    <Pressable accessibilityRole="button" accessibilityLabel={t("helperQuestion")} onPress={() => setPicking(true)} className="min-h-[56px] flex-row items-center gap-item rounded-control bg-input px-4 active:opacity-70">
-                      <Text numberOfLines={1} className={helper === undefined ? "flex-1 text-[17px] text-muted-foreground" : "flex-1 text-[17px] font-semibold text-foreground"}>
-                        {helper === undefined ? t("helperChoose") : helperName(helper)}
-                      </Text>
-                      <SymbolView {...symbolProps("chevron.right")} size={18} tintColor={c.mutedForeground} />
-                    </Pressable>
-                    {helper && helper.id === cleanId ? <Text className="mt-inline text-[15px] leading-[21px] text-destructive">{t("helperSelf")}</Text> : null}
-                  </>
-                )}
                 <Pressable
                   accessibilityRole="button"
                   accessibilityState={{ disabled: !valid }}
                   disabled={!valid}
-                  onPress={() =>
-                    start({ id: cleanId, name: cleanName, helper: returning ? undefined : helper })
-                  }
+                  onPress={() => start({ id: cleanId, name: cleanName })}
                   className={valid ? `mt-inset ${primaryButton} active:opacity-80` : `mt-inset ${primaryButton} opacity-40`}
                 >
-                  <Text className="text-[17px] font-bold text-primary-foreground">{t("startRecording")}</Text>
+                  <Text className="text-[17px] font-bold text-primary-foreground">{t("signIn")}</Text>
                 </Pressable>
+                {onEmail && !handing.current ? (
+                  <Pressable accessibilityRole="button" onPress={onEmail} className="mt-item min-h-[48px] justify-center rounded-control active:opacity-70">
+                    <Text className="text-center text-[15px] font-semibold leading-[21px] text-primary">{t("signInEmail")}</Text>
+                  </Pressable>
+                ) : null}
                 <Text className="mt-inset text-[15px] leading-[21px] text-muted-foreground">{t("handOverRule")}</Text>
                 <Pressable accessibilityRole="button" onPress={onClose} className="mt-group min-h-[56px] items-center justify-center rounded-control bg-secondary px-4 active:opacity-70">
                   <Text className="text-[17px] font-semibold text-foreground">{t("cancel")}</Text>

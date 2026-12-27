@@ -3,6 +3,7 @@ import { SymbolView } from "expo-symbols";
 import { FlatList, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { MenuAction } from "@/components/field/MenuAction";
 import { Text } from "@/components/ui/Text";
 import { formatCount, formatHa, livePlots } from "@/lib/field/areas";
 import { DEFAULT_RATE_PER_CLUMP, estimateEarnings, formatMoney } from "@/lib/field/rules";
@@ -34,6 +35,7 @@ export default function PlotsScreen() {
   return (
     <View className="flex-1 bg-background">
       <Stack.Screen options={{ title: t("plots") }} />
+      <MenuAction />
       <FlatList
         data={plots}
         keyExtractor={(a) => a.id}

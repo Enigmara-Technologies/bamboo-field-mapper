@@ -8,7 +8,7 @@ import { QrScanner } from "@/components/field/QrScanner";
 import { Input } from "@/components/ui/Input";
 import { Text } from "@/components/ui/Text";
 import {
-  canSubmit, detailsProblems, emptyDetails, groupInvite, INVITE_LENGTH, normaliseInvite, registerBody, shownDecisions, validInvite,
+  canSubmit, detailsProblems, emptyDetails, groupInvite, INVITE_LENGTH, MINDORO_TRIBES, normaliseInvite, registerBody, shownDecisions, validInvite,
   type Details, type Invite, type Registered,
 } from "@/lib/field/invite";
 import { makePortrait } from "@/lib/field/photo";
@@ -32,9 +32,11 @@ const refusalText: Record<string, Key> = {
   code_unknown: "regCodeUnknown", code_closed: "regCodeClosed", code_expired: "regCodeExpired", code_full: "regCodeFull",
   helper_inactive: "regHelperInactive", server_error: "regCodeError", offline: "regOffline",
 };
-const fieldText: Record<string, Key> = { fullName: "regFullName", phone: "regPhone", email: "regEmail", tribe: "regTribe", ancestralDomain: "regDomain" };
+const fieldText: Record<string, Key> = { fullName: "regFullName", phone: "regPhone", email: "regEmail", tribe: "regTribe", ancestralDomain: "regTribe" };
 
-type Step = "code" | "scan" | "details" | "photo" | "terms" | "done";
+type Step = "code" | "scan" | "who" | "tribe" | "land" | "details" | "photo" | "terms" | "done";
+/** Where "back" leads from each step. From the details it depends on whether the person is a tribe member. */
+const before: Partial<Record<Step, Step>> = { scan: "code", who: "code", tribe: "who", land: "tribe", photo: "details", terms: "photo" };
 
 interface Props {
   open: boolean;
@@ -48,8 +50,9 @@ interface Props {
 }
 
 /**
- * Joining with an invite code: code, details, photo, terms, done. It works only with internet, and nothing the person
- * types or photographs is written to the phone: it lives on these screens until it is sent, then it is gone.
+ * Joining with an invite code: code, tribe member or individual farmer (a tribe member also names their tribe and
+ * their land), details, photo, terms, done. It works only with internet, and nothing the person answers, types or
+ * photographs is written to the phone: it lives on these screens until it is sent, then it is gone.
  */
 export function Register({ open, onClose, initialCode, assisted, onTeam }: Props) {
   const t = useT();
@@ -199,7 +202,7 @@ export function Register({ open, onClose, initialCode, assisted, onTeam }: Props
   const back = () => {
     if (step === "code" && invite) return setInvite(null);
     if (step === "code" || step === "done") return leave();
-    setStep(step === "scan" || step === "details" ? "code" : step === "photo" ? "details" : "photo");
+    setStep(step === "details" ? (details.kind === "tribe" ? "land" : "who") : (before[step] ?? "code"));
   };
   const leave = () => {
     onClose();
@@ -207,8 +210,28 @@ export function Register({ open, onClose, initialCode, assisted, onTeam }: Props
     if (step === "done" && done && !assisted) confirmStillMe();
   };
 
-  const set = (key: keyof Details) => (value: string) => setDetails((d) => ({ ...d, [key]: value }));
+  const set = (key: "fullName" | "phone" | "email") => (value: string) => setDetails((d) => ({ ...d, [key]: value }));
   const fieldWrong = (key: keyof Details) => tried && wrong.includes(key);
+  /** One answer to tap: the tap is the answer, and the next question follows at once. */
+  const choice = (key: string, on: boolean, title: string, sub: string | null, pick: () => void) => (
+    <Pressable
+      key={key}
+      testID={`reg-${key}`}
+      accessibilityRole="radio"
+      accessibilityState={{ checked: on }}
+      onPress={() => {
+        tick();
+        pick();
+      }}
+      className={on ? "min-h-[64px] flex-row items-center gap-item rounded-card bg-primary px-inset py-item active:opacity-80" : "min-h-[64px] flex-row items-center gap-item rounded-card bg-card px-inset py-item active:bg-secondary"}
+    >
+      <View className="flex-1">
+        <Text className={on ? "text-[20px] font-bold leading-[26px] text-primary-foreground" : "text-[20px] font-bold leading-[26px] text-foreground"}>{title}</Text>
+        {sub ? <Text className={on ? "mt-inline text-[15px] leading-[21px] text-primary-foreground" : "mt-inline text-[15px] leading-[21px] text-muted-foreground"}>{sub}</Text> : null}
+      </View>
+      <SymbolView {...symbolProps(on ? "checkmark" : "chevron.right")} size={on ? 22 : 18} tintColor={on ? c.primaryForeground : c.mutedForeground} />
+    </Pressable>
+  );
   const typedCode = normaliseInvite(codeText);
   const padding = { paddingTop: Platform.OS === "ios" ? 16 : insets.top + 8, paddingBottom: insets.bottom + 24, paddingHorizontal: 20, flexGrow: 1 };
 
@@ -317,12 +340,61 @@ export function Register({ open, onClose, initialCode, assisted, onTeam }: Props
                   </Text>
                 ) : null}
                 <View className="min-h-[32px] flex-1" />
-                <Pressable accessibilityRole="button" onPress={() => setStep("details")} className={`${main} active:opacity-80`}>
+                <Pressable accessibilityRole="button" onPress={() => setStep("who")} className={`${main} active:opacity-80`}>
                   <Text className="text-[17px] font-bold text-primary-foreground">{t("regRightHelper")}</Text>
                 </Pressable>
                 <Pressable accessibilityRole="button" onPress={() => { setInvite(null); setCodeText(""); }} className={`mt-item ${quiet}`}>
                   <Text className="text-[17px] font-semibold text-foreground">{t("regOtherCode")}</Text>
                 </Pressable>
+              </>
+            ) : null}
+
+            {step === "who" ? (
+              <>
+                <Text className="text-[28px] font-bold leading-[34px] text-foreground">{t("regWhoTitle")}</Text>
+                <View accessibilityRole="radiogroup" className="mt-group gap-item">
+                  {choice("tribe-member", details.kind === "tribe", t("regWhoTribe"), t("regWhoTribeSub"), () => {
+                    setDetails((d) => ({ ...d, kind: "tribe" }));
+                    setStep("tribe");
+                  })}
+                  {choice("individual", details.kind === "individual", t("regWhoIndividual"), t("regWhoIndividualSub"), () => {
+                    // An individual farmer is asked for neither tribe nor land, and none stays from an earlier answer.
+                    setDetails((d) => ({ ...d, kind: "individual", tribe: null, land: null }));
+                    setTicked([]);
+                    setStep("details");
+                  })}
+                </View>
+              </>
+            ) : null}
+
+            {step === "tribe" ? (
+              <>
+                <Text className="text-[28px] font-bold leading-[34px] text-foreground">{t("regTribeTitle")}</Text>
+                <View accessibilityRole="radiogroup" className="mt-group gap-stack">
+                  {MINDORO_TRIBES.map((name) =>
+                    choice(`tribe-${name}`, details.tribe === name, name, null, () => {
+                      setDetails((d) => ({ ...d, tribe: name }));
+                      setStep("land");
+                    }),
+                  )}
+                </View>
+              </>
+            ) : null}
+
+            {step === "land" ? (
+              <>
+                {details.tribe ? <Text className="text-[15px] font-semibold text-muted-foreground">{details.tribe}</Text> : null}
+                <Text className="mt-stack text-[28px] font-bold leading-[34px] text-foreground">{t("regLandTitle")}</Text>
+                <View accessibilityRole="radiogroup" className="mt-group gap-item">
+                  {choice("land-titled", details.land === "titled", t("regLandTitled"), t("regLandTitledSub"), () => {
+                    setDetails((d) => ({ ...d, land: "titled" }));
+                    setStep("details");
+                  })}
+                  {choice("land-ancestral", details.land === "ancestral", t("regLandAncestral"), t("regLandAncestralSub"), () => {
+                    setDetails((d) => ({ ...d, land: "ancestral" }));
+                    setStep("details");
+                  })}
+                </View>
               </>
             ) : null}
 
@@ -338,12 +410,6 @@ export function Register({ open, onClose, initialCode, assisted, onTeam }: Props
                 <Text className={label}>{t("regEmail")}</Text>
                 <Input value={details.email} onChangeText={set("email")} accessibilityLabel={t("regEmail")} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete={assisted ? "off" : "email"} maxLength={254} className="min-h-[56px] text-[17px]" />
                 {fieldWrong("email") ? <Text className={wrongText}>{t("regEmailWrong")}</Text> : null}
-                <Text className={label}>{t("regTribe")}</Text>
-                <Input value={details.tribe} onChangeText={set("tribe")} accessibilityLabel={t("regTribe")} autoCapitalize="words" autoCorrect={false} autoComplete="off" maxLength={130} className="min-h-[56px] text-[17px]" />
-                {fieldWrong("tribe") ? <Text className={wrongText}>{t("regTooLong")}</Text> : null}
-                <Text className={label}>{t("regDomain")}</Text>
-                <Input value={details.ancestralDomain} onChangeText={set("ancestralDomain")} accessibilityLabel={t("regDomain")} autoCapitalize="words" autoCorrect={false} autoComplete="off" maxLength={170} className="min-h-[56px] text-[17px]" />
-                {fieldWrong("ancestralDomain") ? <Text className={wrongText}>{t("regTooLong")}</Text> : null}
                 <View className="min-h-[32px] flex-1" />
                 <Pressable
                   accessibilityRole="button"

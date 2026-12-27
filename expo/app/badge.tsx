@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { MenuAction } from "@/components/field/MenuAction";
 import { AccountNeeded } from "@/components/field/AccountNeeded";
 import { QrCode } from "@/components/field/QrCode";
 import { Text } from "@/components/ui/Text";
@@ -67,6 +68,7 @@ export default function BadgeScreen() {
   return (
     <View className="flex-1 bg-background">
       <Stack.Screen options={{ title: t("homeBadge") }} />
+      <MenuAction />
       {helper.status === "starting" ? null : helper.status === "out" ? (
         <AccountNeeded />
       ) : (

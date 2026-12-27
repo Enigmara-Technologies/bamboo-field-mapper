@@ -5,6 +5,7 @@ import { useState } from "react";
 import { FlatList, Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { MenuAction } from "@/components/field/MenuAction";
 import { ConfirmDelete } from "@/components/field/ConfirmDelete";
 import { Text } from "@/components/ui/Text";
 import { livePlots, waitingPlots } from "@/lib/field/areas";
@@ -83,6 +84,7 @@ export default function SavedScreen() {
   return (
     <View className="flex-1 bg-background">
       <Stack.Screen options={{ title: t("saved") }} />
+      <MenuAction />
       <FlatList
         data={records}
         keyExtractor={(r) => r.id}
@@ -120,7 +122,7 @@ export default function SavedScreen() {
                 <Text className="text-[17px] font-semibold text-foreground">{phase === "sending" ? t("sending") : t("sendNow")}</Text>
               </Pressable>
             ) : null}
-            <Pressable accessibilityRole="button" onPress={() => router.back()} className="mt-group min-h-[56px] items-center justify-center rounded-control bg-primary px-4 active:opacity-80">
+            <Pressable accessibilityRole="button" onPress={() => router.dismissTo("/walk")} className="mt-group min-h-[56px] items-center justify-center rounded-control bg-primary px-4 active:opacity-80">
               <Text className="text-[17px] font-bold text-primary-foreground">{t("startWalking")}</Text>
             </Pressable>
           </View>

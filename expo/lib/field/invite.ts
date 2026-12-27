@@ -123,19 +123,43 @@ export function codeRefusal(body: unknown): CodeRefusal | "server_error" {
   return CODE_REFUSALS.find((r) => r === reason) ?? "server_error";
 }
 
-/** What the person types about themselves. It lives on the screen only and is never kept on the phone. */
+/** The eight Mangyan tribes of Mindoro, as BST writes them. A tribe member picks one; none is typed. */
+export const MINDORO_TRIBES = ["Alangan", "Bangon", "Buhid", "Hanunoo", "Iraya", "Ratagnon", "Tadyawan", "Tau-Buid"] as const;
+export type Tribe = (typeof MINDORO_TRIBES)[number];
+/** Whether the person joins as a member of a tribe or as a farmer on their own. */
+export type FarmerKind = "tribe" | "individual";
+/** A tribe member's land: with a title of its own, or inside the tribe's ancestral domain. */
+export type Land = "titled" | "ancestral";
+
+/** What the person says about themselves. It lives on the screen only and is never kept on the phone. */
 export interface Details {
   fullName: string;
   phone: string;
   email: string;
-  tribe: string;
-  ancestralDomain: string;
+  kind: FarmerKind | null;
+  tribe: Tribe | null;
+  land: Land | null;
 }
-export const emptyDetails: Details = { fullName: "", phone: "", email: "", tribe: "", ancestralDomain: "" };
+export const emptyDetails: Details = { fullName: "", phone: "", email: "", kind: null, tribe: null, land: null };
+
+/**
+ * The first question still open: tribe member or individual farmer, then, for a tribe member only, which tribe
+ * and which land. Null once all that applies is answered. An individual farmer is asked neither.
+ */
+export function whoMissing(d: Pick<Details, "kind" | "tribe" | "land">): "kind" | "tribe" | "land" | null {
+  if (!d.kind) return "kind";
+  if (d.kind === "individual") return null;
+  if (!d.tribe || !MINDORO_TRIBES.includes(d.tribe)) return "tribe";
+  return d.land ? null : "land";
+}
+/** The tribe that is sent: only a tribe member's. An answer left over from before they said "individual" is dropped. */
+function tribeOf(d: Details): Tribe | null {
+  return d.kind === "tribe" && d.tribe && MINDORO_TRIBES.includes(d.tribe) ? d.tribe : null;
+}
 
 const tidy = (s: string) => s.trim().replace(/\s+/g, " ");
 
-/** The fields that cannot be sent as they are. Name and phone number are needed; the rest may stay empty. */
+/** The typed fields that cannot be sent as they are. Name and phone number are needed; the email may stay empty. */
 export function detailsProblems(d: Details): (keyof Details)[] {
   const wrong: (keyof Details)[] = [];
   const name = tidy(d.fullName);
@@ -146,14 +170,12 @@ export function detailsProblems(d: Details): (keyof Details)[] {
   if (!/^\+?[\d\s()-]+$/.test(phone) || digits < 7 || digits > 15) wrong.push("phone");
   const email = d.email.trim();
   if (email && (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) wrong.push("email");
-  if (tidy(d.tribe).length > 120) wrong.push("tribe");
-  if (tidy(d.ancestralDomain).length > 160) wrong.push("ancestralDomain");
   return wrong;
 }
 
-/** The person named a tribe or an ancestral domain: only then is the community box asked for. */
+/** The person joins as a tribe member: only then is the community box asked for. */
 export function hasCommunity(d: Details): boolean {
-  return Boolean(tidy(d.tribe) || tidy(d.ancestralDomain));
+  return tribeOf(d) != null;
 }
 /** The boxes this person is shown. */
 export function shownDecisions(decisions: Decision[], d: Details): Decision[] {
@@ -166,9 +188,10 @@ export function missingConsents(decisions: Decision[], ticked: string[], d: Deta
     .map((x) => x.id);
 }
 
-/** A registration can be sent only with internet, a photo, good details and every needed box ticked. */
+/** A registration can be sent only with internet, a photo, the questions answered, good details and every needed box ticked. */
 export function canSubmit(input: { online: boolean; photo: string | null; invite: Invite; ticked: string[]; details: Details }): boolean {
-  return input.online && Boolean(input.photo) && !detailsProblems(input.details).length && !missingConsents(input.invite.decisions, input.ticked, input.details).length;
+  return input.online && Boolean(input.photo) && !whoMissing(input.details) && !detailsProblems(input.details).length
+    && !missingConsents(input.invite.decisions, input.ticked, input.details).length;
 }
 
 /** The phone's clock with its distance from world time, as in 2026-12-27T08:00:00+08:00. */
@@ -178,18 +201,24 @@ export function clientTime(at: Date): string {
   return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}T${two(at.getHours())}:${two(at.getMinutes())}:${two(at.getSeconds())}${off < 0 ? "-" : "+"}${two(off / 60)}:${two(off % 60)}`;
 }
 
-/** What is sent to register one person. Empty optional fields are left out; only boxes the person was shown and ticked go along. */
+/**
+ * What is sent to register one person. Empty optional fields are left out; only boxes the person was shown and ticked go along.
+ * A tribe member's tribe is one of the eight names; land in the ancestral domain is sent as that tribe's domain.
+ */
 export function registerBody(input: { requestId: string; invite: Invite; details: Details; locale: Locale; ticked: string[]; photo: string; at: Date }) {
   const d = input.details;
   const shown = shownDecisions(input.invite.decisions, d).map((x) => x.id);
+  const tribe = tribeOf(d);
   return {
     requestId: input.requestId,
     code: input.invite.code,
     fullName: tidy(d.fullName),
     phone: d.phone.trim(),
     email: d.email.trim() || undefined,
-    tribe: tidy(d.tribe) || undefined,
-    ancestralDomain: tidy(d.ancestralDomain) || undefined,
+    farmerType: tribe ? ("tribe_member" as const) : ("individual" as const),
+    tribe: tribe ?? undefined,
+    landTenure: tribe ? (d.land === "ancestral" ? ("ancestral_domain" as const) : ("titled" as const)) : undefined,
+    ancestralDomain: tribe && d.land === "ancestral" ? `${tribe} ancestral domain` : undefined,
     locale: input.locale,
     termsVersion: input.invite.termsVersion,
     consents: shown.filter((id) => input.ticked.includes(id)),

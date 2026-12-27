@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { MenuAction } from "@/components/field/MenuAction";
 import { ConfirmDelete } from "@/components/field/ConfirmDelete";
 import { Text } from "@/components/ui/Text";
 import { useToast } from "@/components/ui/Toast";
@@ -86,6 +87,7 @@ export default function OfflineMapScreen() {
     return (
       <View className="flex-1 justify-center bg-background px-margin">
         <Stack.Screen options={{ title: t("offlineMap") }} />
+        <MenuAction />
         <SymbolView {...symbolProps("map")} size={44} tintColor={c.mutedForeground} />
         <Text className="mt-inset text-[22px] font-bold leading-[28px] text-foreground">{t("mapMissing")}</Text>
       </View>
@@ -107,6 +109,7 @@ export default function OfflineMapScreen() {
   return (
     <View className="flex-1 bg-background">
       <Stack.Screen options={{ title: t("offlineMap") }} />
+      <MenuAction />
       <View style={{ height: Math.round(height * 0.4) }}>
         <MapView
           style={StyleSheet.absoluteFill}

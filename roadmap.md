@@ -51,3 +51,8 @@
 - [x] Estimated incentives for Facilitators and Ambassadors (registered clumps times BST's rate, direct and supervision), with the Estimate mark and the approval and payment notes; helper pages refresh by themselves; approved clumps on each person's row (app version 1.2.1)
 - [ ] Release 1.2.1: run the Android build on GitHub and enter the new version in Admin → BST Field App → App releases (waits on: owner)
 - [ ] Estimates and automatic refresh tried with a real Facilitator or Ambassador account on a phone (waits on: release 1.2.1)
+- [x] Start screen with two ways in; one sign-in with BST ID and name for every role
+- [x] Main menu for every role, Menu button on every page, hand-over of the phone to a farmer from the Facilitator's menu
+- [x] Registration asks tribe member or individual farmer; tribe members pick one of the 8 Mindoro tribes and titled land or ancestral domain
+- [ ] Back office keeps "tribe member / individual" and "titled land / ancestral domain" as fields of their own and shows them to admins (waits on: user pasting `bst-field-tribe-land-request.md` from Files into the "Bamboo Synergy Technologies" project)
+- [ ] Android release 1.3.0 (waits on: owner running the GitHub build and entering 1.3.0 under Admin → BST Field App → App releases)

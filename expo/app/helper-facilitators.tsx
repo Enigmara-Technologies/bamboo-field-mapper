@@ -3,6 +3,7 @@ import { SymbolView } from "expo-symbols";
 import { FlatList, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { MenuAction } from "@/components/field/MenuAction";
 import { EstimateBadge, EstimateCard, FigureRows, IncentiveNote, NoFigures, useTotalRows } from "@/components/field/HelperParts";
 import { Text } from "@/components/ui/Text";
 import { formatCount } from "@/lib/field/areas";
@@ -32,6 +33,7 @@ export default function HelperFacilitatorsScreen() {
   return (
     <View className="flex-1 bg-background">
       <Stack.Screen options={{ title: t("hMyFacilitators") }} />
+      <MenuAction />
       {!d || !list || !sum ? (
         <NoFigures />
       ) : (

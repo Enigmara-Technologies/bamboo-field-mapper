@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import { FlatList, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { MenuAction } from "@/components/field/MenuAction";
 import { EstimateBadge, EstimateCard, FigureRows, IncentiveNote, NoFigures, PersonRow } from "@/components/field/HelperParts";
 import { Text } from "@/components/ui/Text";
 import { formatCount } from "@/lib/field/areas";
@@ -30,6 +31,7 @@ export default function HelperIncentivesScreen() {
   return (
     <View className="flex-1 bg-background">
       <Stack.Screen options={{ title: t("hMyIncentives") }} />
+      <MenuAction />
       {!d ? (
         <NoFigures />
       ) : (

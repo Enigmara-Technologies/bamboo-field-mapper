@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Share, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { MenuAction } from "@/components/field/MenuAction";
 import { QrCode } from "@/components/field/QrCode";
 import { Register } from "@/components/field/Register";
 import { Input } from "@/components/ui/Input";
@@ -40,6 +41,7 @@ export default function HelperScreen() {
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
       <Stack.Screen options={{ title: t("helperPages") }} />
+      <MenuAction />
       {helper.status === "starting" ? <View className="flex-1 bg-background" /> : helper.status === "out" ? <SignInForm /> : <Codes />}
     </KeyboardAvoidingView>
   );

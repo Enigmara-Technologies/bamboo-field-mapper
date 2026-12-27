@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  base64Bytes, canSubmit, clientTime, codeRefusal, cropBox, detailsProblems, emptyDetails, groupInvite, inviteFromScan, missingConsents,
-  normaliseInvite, parseInvite, registerAnswer, registerBody, registerRefusal, shownDecisions, validInvite, type Details,
+  base64Bytes, canSubmit, clientTime, codeRefusal, cropBox, detailsProblems, emptyDetails, groupInvite, inviteFromScan, MINDORO_TRIBES, missingConsents,
+  normaliseInvite, parseInvite, registerAnswer, registerBody, registerRefusal, shownDecisions, validInvite, whoMissing, type Details,
 } from "./invite";
 
 const answer = (patch: Record<string, unknown> = {}) => ({
@@ -18,7 +18,8 @@ const answer = (patch: Record<string, unknown> = {}) => ({
   photo: { required: true, format: "image/jpeg", width: 512, height: 640, maxBytes: 1500000 },
   ...patch,
 });
-const juan: Details = { ...emptyDetails, fullName: "Juan Dela Cruz", phone: "0917 123 4567" };
+const juan: Details = { ...emptyDetails, fullName: "Juan Dela Cruz", phone: "0917 123 4567", kind: "individual" };
+const iraya: Details = { ...juan, kind: "tribe", tribe: "Iraya", land: "ancestral" };
 
 describe("invite codes", () => {
   test("typed codes become capitals with no spaces or dashes", () => {
@@ -77,11 +78,22 @@ describe("registering a person", () => {
     expect(detailsProblems({ ...juan, phone: "+63 (917) 123-4567" })).toEqual([]);
   });
 
-  test("email, tribe and ancestral domain may stay empty", () => {
-    expect(detailsProblems({ ...juan, email: "juan@example.com", tribe: "Mangyan" })).toEqual([]);
+  test("the email may stay empty", () => {
+    expect(detailsProblems({ ...juan, email: "juan@example.com" })).toEqual([]);
     expect(detailsProblems({ ...juan, email: "juan@" })).toEqual(["email"]);
-    expect(detailsProblems({ ...juan, tribe: "x".repeat(121) })).toEqual(["tribe"]);
-    expect(detailsProblems({ ...juan, ancestralDomain: "x".repeat(161) })).toEqual(["ancestralDomain"]);
+  });
+
+  test("a tribe member picks one of the eight tribes of Mindoro", () => {
+    expect([...MINDORO_TRIBES]).toEqual(["Alangan", "Bangon", "Buhid", "Hanunoo", "Iraya", "Ratagnon", "Tadyawan", "Tau-Buid"]);
+  });
+
+  test("everyone says tribe member or individual farmer; only a tribe member is asked for tribe and land", () => {
+    expect(whoMissing(emptyDetails)).toBe("kind");
+    expect(whoMissing({ kind: "individual", tribe: null, land: null })).toBeNull();
+    expect(whoMissing({ kind: "tribe", tribe: null, land: null })).toBe("tribe");
+    expect(whoMissing({ kind: "tribe", tribe: "Buhid", land: null })).toBe("land");
+    expect(whoMissing({ kind: "tribe", tribe: "Buhid", land: "titled" })).toBeNull();
+    expect(whoMissing({ kind: "tribe", tribe: "Buhid", land: "ancestral" })).toBeNull();
   });
 
   test("every box starts empty and each required one must be ticked", () => {
@@ -90,12 +102,11 @@ describe("registering a person", () => {
     expect(missingConsents(invite.decisions, ["adult", "terms"], juan)).toEqual([]);
   });
 
-  test("the community box is shown and needed only with a tribe or an ancestral domain", () => {
+  test("the community box is shown and needed only for a tribe member", () => {
     expect(shownDecisions(invite.decisions, juan).map((d) => d.id)).toEqual(["adult", "terms"]);
-    const mangyan = { ...juan, tribe: "Mangyan" };
-    expect(shownDecisions(invite.decisions, mangyan).map((d) => d.id)).toEqual(["adult", "terms", "community"]);
-    expect(missingConsents(invite.decisions, ["adult", "terms"], mangyan)).toEqual(["community"]);
-    expect(missingConsents(invite.decisions, ["adult", "terms"], { ...juan, ancestralDomain: "Mt. Halcon" })).toEqual(["community"]);
+    expect(shownDecisions(invite.decisions, iraya).map((d) => d.id)).toEqual(["adult", "terms", "community"]);
+    expect(missingConsents(invite.decisions, ["adult", "terms"], iraya)).toEqual(["community"]);
+    expect(missingConsents(invite.decisions, ["adult", "terms"], { ...iraya, land: "titled" })).toEqual(["community"]);
   });
 
   test("nothing can be sent without internet, without a photo or with a required box empty", () => {
@@ -104,7 +115,11 @@ describe("registering a person", () => {
     expect(canSubmit({ ...ready, online: false })).toBe(false);
     expect(canSubmit({ ...ready, photo: null })).toBe(false);
     expect(canSubmit({ ...ready, ticked: ["adult"] })).toBe(false);
-    expect(canSubmit({ ...ready, details: { ...juan, tribe: "Mangyan" } })).toBe(false);
+    expect(canSubmit({ ...ready, details: iraya })).toBe(false);
+    expect(canSubmit({ ...ready, ticked: ["adult", "terms", "community"], details: iraya })).toBe(true);
+    // The questions come first: nothing is sent while one is open.
+    expect(canSubmit({ ...ready, details: { ...juan, kind: null } })).toBe(false);
+    expect(canSubmit({ ...ready, ticked: ["adult", "terms", "community"], details: { ...iraya, land: null } })).toBe(false);
   });
 
   test("the request carries the terms version shown, the ticked boxes and no empty fields", () => {
@@ -117,9 +132,32 @@ describe("registering a person", () => {
     expect(body.consents).toEqual(["adult", "terms"]);
     expect(body.email).toBeUndefined();
     expect(body.tribe).toBeUndefined();
+    expect(body.farmerType).toBe("individual");
     expect(JSON.parse(JSON.stringify(body))).not.toHaveProperty("ancestralDomain");
+    expect(JSON.parse(JSON.stringify(body))).not.toHaveProperty("landTenure");
     expect(body.clientTime.startsWith("2026-12-27T08:00:00")).toBe(true);
     expect(clientTime(at)).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$/);
+  });
+
+  test("a tribe member's tribe and land go along; an individual farmer's leftover answers do not", () => {
+    const at = new Date(2026, 11, 27, 8, 0, 0);
+    const send = (details: Details) => registerBody({ requestId: "r-1", invite, details, locale: "en", ticked: ["adult", "terms", "community"], photo: "abc", at });
+    const domain = send(iraya);
+    expect(domain.farmerType).toBe("tribe_member");
+    expect(domain.tribe).toBe("Iraya");
+    expect(domain.landTenure).toBe("ancestral_domain");
+    expect(domain.ancestralDomain).toBe("Iraya ancestral domain");
+    expect(domain.consents).toEqual(["adult", "terms", "community"]);
+    const titled = send({ ...iraya, tribe: "Tau-Buid", land: "titled" });
+    expect(titled.tribe).toBe("Tau-Buid");
+    expect(titled.landTenure).toBe("titled");
+    expect(titled.ancestralDomain).toBeUndefined();
+    // They first said tribe member, went back and chose individual farmer.
+    const changed = send({ ...iraya, kind: "individual" });
+    expect(changed.farmerType).toBe("individual");
+    expect(changed.tribe).toBeUndefined();
+    expect(changed.landTenure).toBeUndefined();
+    expect(changed.consents).toEqual(["adult", "terms"]);
   });
 
   test("only an answer with a BST ID counts as registered", () => {

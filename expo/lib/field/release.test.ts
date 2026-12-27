@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  agreeAnswer, agreeBody, agreeNeedsAccount, canAgree, compareVersions, homeTiles, mayRecordLand, opensOnWalk, parseAccount, parseApp, parseTerms, termsDueFor,
+  agreeAnswer, agreeBody, agreeNeedsAccount, canAgree, compareVersions, homeTiles, mayRecordLand, parseAccount, parseApp, parseTerms, termsDueFor,
   UPDATE_SNOOZE_MS, updateDue, versionCodeFor, whatsNewDue, type TermsDoc,
 } from "./release";
 
@@ -95,11 +95,21 @@ describe("updated terms", () => {
 });
 
 describe("one app for every role", () => {
-  test("farmers, and people whose role is not known yet, open on the walk screen", () => {
-    expect(opensOnWalk("farmer")).toBe(true);
-    expect(opensOnWalk(undefined)).toBe(true);
-    expect(opensOnWalk("user")).toBe(false);
-    expect(opensOnWalk("facilitator")).toBe(false);
+  test("a farmer, and someone whose role is not known yet, lands on a main menu with the land tools first", () => {
+    expect(homeTiles("farmer")).toEqual(["land", "plots", "saved", "settings"]);
+    expect(homeTiles(undefined)).toEqual(homeTiles("farmer"));
+  });
+
+  test("every role's main menu leads to the settings, where people sign out", () => {
+    for (const role of ["farmer", "facilitator", "ambassador", "user", undefined] as const) expect(homeTiles(role)).toContain("settings");
+  });
+
+  test("only Facilitators and Ambassadors can hand the phone to a farmer to record on it", () => {
+    expect(homeTiles("facilitator")).toContain("handover");
+    expect(homeTiles("ambassador")).toContain("handover");
+    expect(homeTiles("farmer")).not.toContain("handover");
+    expect(homeTiles("user")).not.toContain("handover");
+    expect(homeTiles("user")).not.toContain("land");
   });
 
   test("only Ambassadors see their Facilitators; platform users see no helper pages", () => {
@@ -129,7 +139,7 @@ describe("one app for every role", () => {
 
   test("farmers, Facilitators and Ambassadors can record bamboo land; other BST members cannot", () => {
     for (const role of ["facilitator", "ambassador"] as const) expect(homeTiles(role)).toContain("land");
-    expect(homeTiles("user")).toEqual(["dashboard"]);
+    expect(homeTiles("user")).toEqual(["dashboard", "settings"]);
     expect(mayRecordLand("user")).toBe(false);
     expect(mayRecordLand("farmer")).toBe(true);
     expect(mayRecordLand("facilitator")).toBe(true);

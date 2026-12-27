@@ -11,7 +11,6 @@ import { TeamSignIn } from "@/components/field/TeamSignIn";
 import { Text } from "@/components/ui/Text";
 import { activeFarmer, confirmStillMe, signOut, updateSettings, useField } from "@/lib/field/store";
 import { inviteFromScan } from "@/lib/field/invite";
-import { needsHelper } from "@/lib/field/network";
 import { teamTokenFromScan } from "@/lib/field/team";
 import { groupFarmerId } from "@/lib/field/rules";
 import { tick } from "@/lib/haptics";
@@ -27,7 +26,9 @@ const mainLabel = "text-center text-[17px] font-bold text-[#051e0e] dark:text-[#
 
 /**
  * What the app opens on. Whoever holds the phone says who they are before anything can be recorded:
- * the farmer who was signed in continues with one tap; anyone else joins with an invite code or signs in with their BST ID.
+ * the person who was signed in continues with one tap; anyone else joins with an invite code or signs in with their BST ID.
+ * There are only these two ways in. An invite code leads to the right sign-up by itself: a farmer's or tribe member's
+ * for a Facilitator's or Ambassador's 6 characters, a Facilitator's or Ambassador's for BST's own invitation.
  */
 export function StartScreen() {
   const t = useT();
@@ -48,8 +49,6 @@ export function StartScreen() {
     if (linked && field.ready) setJoining(true);
     if (linkedTeam && field.ready) setTeam(linkedTeam);
   }, [linked, linkedTeam, field.ready]);
-  // A farmer from before this question existed answers it before going on.
-  const ask = farmer != null && needsHelper(farmer, field.helpers);
 
   return (
     <View className={`flex-1 ${ground}`}>
@@ -59,7 +58,7 @@ export function StartScreen() {
           <View className="min-h-[64px]" />
         ) : farmer ? (
           <>
-            <Pressable accessibilityRole="button" onPress={() => (ask ? setSheet(true) : confirmStillMe())} className={mainButton}>
+            <Pressable accessibilityRole="button" onPress={() => confirmStillMe()} className={mainButton}>
               <Text numberOfLines={2} className={mainLabel}>{t("startContinue").replace("{name}", farmer.name || groupFarmerId(farmer.id))}</Text>
             </Pressable>
             <Pressable
@@ -77,9 +76,6 @@ export function StartScreen() {
             </Pressable>
             <Pressable accessibilityRole="button" onPress={() => setSheet(true)} className="mt-item min-h-[56px] items-center justify-center rounded-control bg-white/15 px-4 active:opacity-70">
               <Text className="text-[17px] font-semibold text-white">{t("startHaveId")}</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" onPress={() => setTeamSignIn(true)} className="mt-stack min-h-[48px] items-center justify-center rounded-control px-4 active:bg-white/10">
-              <Text className="text-[15px] font-semibold text-white">{t("startTeamSignIn")}</Text>
             </Pressable>
           </>
         )}
@@ -117,10 +113,9 @@ export function StartScreen() {
       <FarmerSheet
         open={sheet}
         onClose={() => setSheet(false)}
-        askHelper={ask}
-        onHelper={() => {
+        onEmail={() => {
           setSheet(false);
-          confirmStillMe();
+          setTeamSignIn(true);
         }}
       />
     </View>

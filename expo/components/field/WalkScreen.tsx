@@ -29,7 +29,7 @@ import { useThemeColors } from "@/lib/theme";
 
 /**
  * Where land is recorded: the grid under the person's feet, the spot they stand on and the buttons to record it.
- * Farmers open on it; other roles reach it from their home screen and go back with `onHome`.
+ * Everyone reaches it from the main menu and goes back there with `onHome`.
  */
 export function WalkScreen({ onHome }: { onHome?: () => void }) {
   const t = useT();
@@ -277,7 +277,7 @@ export function WalkScreen({ onHome }: { onHome?: () => void }) {
                   className="ml-stack min-h-[44px] flex-shrink-0 flex-row items-center gap-stack rounded-control bg-background px-item active:opacity-70"
                   style={depth}
                 >
-                  <SymbolView {...symbolProps("square.grid.2x2")} size={20} tintColor={c.foreground} />
+                  <SymbolView {...symbolProps("house.fill")} size={20} tintColor={c.foreground} />
                   <Text className="text-[15px] font-bold text-foreground">{t("home")}</Text>
                 </Pressable>
               ) : null}

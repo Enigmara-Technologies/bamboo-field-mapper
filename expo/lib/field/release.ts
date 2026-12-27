@@ -152,17 +152,20 @@ export function termsDueFor(account: Account | null): string | null | undefined 
   return account.terms.accepted ? null : account.terms.version;
 }
 
-export type Tile = "codes" | "people" | "incentives" | "facilitators" | "badge" | "vault" | "land" | "plots" | "saved" | "dashboard";
+export type Tile = "codes" | "people" | "incentives" | "facilitators" | "badge" | "vault" | "land" | "plots" | "saved" | "handover" | "dashboard" | "settings";
 
 /**
- * What each role finds on its home screen, most used first. Farmers do not get this screen: they open on the walk screen.
+ * What each role finds on the main menu, most used first. Everyone opens on it after signing in, farmers included,
+ * and every other page leads back to it. Someone whose role the phone does not know yet gets the farmer's menu.
  * Recording land is for farmers, Facilitators and Ambassadors only: a BST member who is none of these gets no land tools.
  * The badge and the file vault belong to a BST account, so farmers, who have none, do not get them.
+ * "handover": a Facilitator or Ambassador lets a farmer or tribe member sign in and record on this phone.
  */
 export function homeTiles(role: Role | undefined): Tile[] {
-  if (role === "ambassador") return ["codes", "people", "facilitators", "incentives", "badge", "vault", "land", "plots", "saved", "dashboard"];
-  if (role === "facilitator") return ["codes", "people", "incentives", "badge", "vault", "land", "plots", "saved", "dashboard"];
-  return ["dashboard"];
+  if (role === "ambassador") return ["codes", "people", "facilitators", "incentives", "badge", "vault", "land", "plots", "saved", "handover", "dashboard", "settings"];
+  if (role === "facilitator") return ["codes", "people", "incentives", "badge", "vault", "land", "plots", "saved", "handover", "dashboard", "settings"];
+  if (role === "user") return ["dashboard", "settings"];
+  return ["land", "plots", "saved", "settings"];
 }
 
 /**
@@ -176,11 +179,6 @@ export function agreeNeedsAccount(role: Role | undefined): boolean {
 /** Whether this role may record land at all. A role the phone does not know yet counts as a farmer. */
 export function mayRecordLand(role: Role | undefined): boolean {
   return role !== "user";
-}
-
-/** Farmers, and people whose role the phone does not know yet, open on the walk screen. */
-export function opensOnWalk(role: Role | undefined): boolean {
-  return role == null || role === "farmer";
 }
 
 /**

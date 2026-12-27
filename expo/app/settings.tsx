@@ -4,6 +4,7 @@ import { useState } from "react";
 import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { MenuAction } from "@/components/field/MenuAction";
 import { ConfirmDelete } from "@/components/field/ConfirmDelete";
 import { FarmerSheet } from "@/components/field/FarmerSheet";
 import { Text } from "@/components/ui/Text";
@@ -37,6 +38,7 @@ export default function SettingsScreen() {
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
       <Stack.Screen options={{ title: t("settings") }} />
+      <MenuAction />
       <ScrollView
         className="flex-1 bg-background"
         contentInsetAdjustmentBehavior="automatic"
@@ -64,7 +66,7 @@ export default function SettingsScreen() {
           })}
         </View>
 
-        <Text className="mb-item mt-group text-[15px] font-semibold text-muted-foreground">{t("farmer")}</Text>
+        <Text className="mb-item mt-group text-[15px] font-semibold text-muted-foreground">{t("signedInAs")}</Text>
         <Pressable accessibilityRole="button" onPress={() => setFarmerOpen(true)} className="min-h-[64px] flex-row items-center gap-item rounded-card bg-card px-inset py-stack active:bg-secondary">
           <SymbolView {...symbolProps("person.fill")} size={22} tintColor={c.foreground} />
           <View className="flex-1">
