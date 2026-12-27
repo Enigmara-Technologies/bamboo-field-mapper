@@ -99,7 +99,13 @@ jobs:
 
           # The file must carry BST's one permanent key, or phones would refuse it as an update.
           WANT=$(tr -d ' :\n' < release-cert.sha256 | tr 'A-F' 'a-f')
-          GOT=$("$TOOLS/apksigner" verify --print-certs "$OUT" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          # apksigner's wording differs by version ("Signer #1 ...", "V2 Signer: ...", "V3.0 Signer: ...").
+          CERTS=$("$TOOLS/apksigner" verify --print-certs "$OUT")
+          GOT=$(printf '%s\n' "$CERTS" | sed -n 's/^.*certificate SHA-256 digest: *//p' | tr -d ' :' | tr 'A-F' 'a-f' | sort -u)
+          if [ "$(printf '%s\n' "$GOT" | grep -c .)" != "1" ]; then
+            printf '%s\n' "$CERTS"
+            echo "::error::Could not read exactly one signing certificate from the app file. Nothing was published."; exit 1
+          fi
           if [ "$GOT" != "$WANT" ]; then
             echo "::error::Signed with the wrong key ($GOT). Expected the key in expo/release-cert.sha256. Nothing was published."; exit 1
           fi
