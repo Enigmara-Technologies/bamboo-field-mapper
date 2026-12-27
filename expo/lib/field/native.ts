@@ -1,10 +1,13 @@
 import { requireOptionalNativeModule } from "expo";
 import type * as CameraModule from "expo-camera";
+import type * as DocumentPickerModule from "expo-document-picker";
 import type * as ImageManipulatorModule from "expo-image-manipulator";
 import type * as ImagePickerModule from "expo-image-picker";
 import type * as LocationModule from "expo-location";
 import type * as NotificationsModule from "expo-notifications";
+import type * as PrintModule from "expo-print";
 import type * as SecureStoreModule from "expo-secure-store";
+import type * as SharingModule from "expo-sharing";
 import { Platform } from "react-native";
 
 // Loaded only where the installed app has them, so a missing module shows a message instead of closing the app.
@@ -29,6 +32,18 @@ export const ImageManipulator: typeof ImageManipulatorModule | null =
 // The phone's protected storage, for a helper's sign-in. Without it the helper signs in again each time the app opens.
 export const SecureStore: typeof SecureStoreModule | null =
   Platform.OS !== "web" && requireOptionalNativeModule("ExpoSecureStore") ? require("expo-secure-store") : null;
+
+// Prints the badge. Without it the badge is shown on the screen only.
+export const Print: typeof PrintModule | null =
+  Platform.OS === "web" || requireOptionalNativeModule("ExpoPrint") ? require("expo-print") : null;
+
+// Hands the badge to another app as a PDF, for a print shop or a message.
+export const Sharing: typeof SharingModule | null =
+  Platform.OS !== "web" && requireOptionalNativeModule("ExpoSharing") ? require("expo-sharing") : null;
+
+// Picks a document for the file vault. Without it a document can still be photographed.
+export const DocumentPicker: typeof DocumentPickerModule | null =
+  Platform.OS === "web" || requireOptionalNativeModule("ExpoDocumentPicker") ? require("expo-document-picker") : null;
 
 export { Mapbox } from "./mapbox";
 

@@ -2,7 +2,7 @@
   "expo": {
     "name": "BST Field",
     "slug": "pacb44ef1b9eb4e74aec29144de6cf9b2",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -66,7 +66,8 @@
         {
           "faceIDPermission": false
         }
-      ]
+      ],
+      "expo-sharing"
     ],
     "android": {
       "package": "app.pacb44ef1b9eb4e74aec29144de6cf9b2",
@@ -74,7 +75,7 @@
         "foregroundImage": "./assets/icon-android.png",
         "backgroundColor": "#0d1e13"
       },
-      "versionCode": 10100
+      "versionCode": 10200
     }
   }
 }

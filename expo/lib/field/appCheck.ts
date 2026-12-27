@@ -11,13 +11,13 @@ const APP_URL = fn("field-app");
 const TERMS_URL = fn("field-terms");
 const CHECK_EVERY_MS = 30 * 60 * 1000;
 
-async function call(url: string, body?: string): Promise<{ status: number; body: unknown } | null> {
+async function call(url: string, body?: string, bearer?: string): Promise<{ status: number; body: unknown } | null> {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), 30000);
   try {
     const res = await fetch(url, {
       method: body ? "POST" : "GET",
-      headers: body ? { apikey: PUBLIC_KEY, "content-type": "application/json" } : { apikey: PUBLIC_KEY },
+      headers: { apikey: PUBLIC_KEY, ...(body ? { "content-type": "application/json" } : {}), ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}) },
       body,
       signal: abort.signal,
     });
@@ -73,10 +73,13 @@ export async function loadTerms(farmerId: string): Promise<{ doc: TermsDoc } | {
  * Send the person's agreement. It counts only when the back office confirms it for them and for this version.
  * "outdated": the terms changed again in the meantime and must be read again.
  */
-export async function sendAgreement(input: { farmerId: string; doc: TermsDoc; ticked: string[]; locale: Locale; requestId: string }): Promise<"ok" | "offline" | "outdated" | "failed"> {
-  const body = agreeBody({ ...input, clientTime: clientTime(new Date()), appVersion: APP_VERSION });
-  const res = await call(TERMS_URL, JSON.stringify(body));
+export async function sendAgreement(input: { farmerId: string; doc: TermsDoc; ticked: string[]; locale: Locale; requestId: string; pass?: string }): Promise<"ok" | "offline" | "outdated" | "account" | "failed"> {
+  const { pass, ...rest } = input;
+  const body = agreeBody({ ...rest, clientTime: clientTime(new Date()), appVersion: APP_VERSION });
+  const res = await call(TERMS_URL, JSON.stringify(body), pass);
   if (!res) return "offline";
+  // The back office wants proof that the BST account is this person's: they sign in first.
+  if (res.status === 401) return "account";
   if (res.status >= 200 && res.status < 300 && agreeAnswer(res.body, input.farmerId, input.doc.version)) {
     await patchFarmer(input.farmerId, { termsDue: null });
     return "ok";

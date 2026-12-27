@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  agreeAnswer, agreeBody, canAgree, compareVersions, homeTiles, mayRecordLand, opensOnWalk, parseAccount, parseApp, parseTerms, termsDueFor,
+  agreeAnswer, agreeBody, agreeNeedsAccount, canAgree, compareVersions, homeTiles, mayRecordLand, opensOnWalk, parseAccount, parseApp, parseTerms, termsDueFor,
   UPDATE_SNOOZE_MS, updateDue, versionCodeFor, whatsNewDue, type TermsDoc,
 } from "./release";
 
@@ -108,6 +108,23 @@ describe("one app for every role", () => {
     expect(homeTiles("facilitator")).toContain("codes");
     expect(homeTiles("user")).not.toContain("codes");
     expect(homeTiles("user")).not.toContain("incentives");
+  });
+
+  test("Facilitators and Ambassadors find their badge and their file vault; BST members and farmers do not", () => {
+    for (const role of ["facilitator", "ambassador"] as const) {
+      expect(homeTiles(role)).toContain("badge");
+      expect(homeTiles(role)).toContain("vault");
+    }
+    expect(homeTiles("user")).not.toContain("badge");
+    expect(homeTiles("farmer")).not.toContain("vault");
+  });
+
+  test("a farmer agrees to terms with their ID; everyone with a BST account must sign in to agree", () => {
+    expect(agreeNeedsAccount("farmer")).toBe(false);
+    expect(agreeNeedsAccount(undefined)).toBe(false);
+    expect(agreeNeedsAccount("facilitator")).toBe(true);
+    expect(agreeNeedsAccount("ambassador")).toBe(true);
+    expect(agreeNeedsAccount("user")).toBe(true);
   });
 
   test("farmers, Facilitators and Ambassadors can record bamboo land; other BST members cannot", () => {

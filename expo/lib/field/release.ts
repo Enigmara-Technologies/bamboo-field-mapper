@@ -152,16 +152,25 @@ export function termsDueFor(account: Account | null): string | null | undefined 
   return account.terms.accepted ? null : account.terms.version;
 }
 
-export type Tile = "codes" | "people" | "incentives" | "facilitators" | "land" | "plots" | "saved" | "dashboard";
+export type Tile = "codes" | "people" | "incentives" | "facilitators" | "badge" | "vault" | "land" | "plots" | "saved" | "dashboard";
 
 /**
  * What each role finds on its home screen, most used first. Farmers do not get this screen: they open on the walk screen.
  * Recording land is for farmers, Facilitators and Ambassadors only: a BST member who is none of these gets no land tools.
+ * The badge and the file vault belong to a BST account, so farmers, who have none, do not get them.
  */
 export function homeTiles(role: Role | undefined): Tile[] {
-  if (role === "ambassador") return ["codes", "people", "facilitators", "incentives", "land", "plots", "saved", "dashboard"];
-  if (role === "facilitator") return ["codes", "people", "incentives", "land", "plots", "saved", "dashboard"];
+  if (role === "ambassador") return ["codes", "people", "facilitators", "incentives", "badge", "vault", "land", "plots", "saved", "dashboard"];
+  if (role === "facilitator") return ["codes", "people", "incentives", "badge", "vault", "land", "plots", "saved", "dashboard"];
   return ["dashboard"];
+}
+
+/**
+ * Agreeing to terms on the phone: a farmer's ID is enough; everyone else has a BST account and must show it is theirs.
+ * A role the phone does not know yet counts as a farmer.
+ */
+export function agreeNeedsAccount(role: Role | undefined): boolean {
+  return role === "facilitator" || role === "ambassador" || role === "user";
 }
 
 /** Whether this role may record land at all. A role the phone does not know yet counts as a farmer. */

@@ -244,6 +244,19 @@ export async function signIn(input: { id: string; name: string; temporary?: bool
   set({ records });
 }
 
+/**
+ * A Facilitator or Ambassador who has just signed in with their BST account becomes the person holding the phone.
+ * Their ID, name and role are the back office's own. Their sign-in stays: it is theirs.
+ */
+export async function enterAsHelper(person: { id: string; name: string; role: "facilitator" | "ambassador" }, enter = true) {
+  const known = state.settings.farmers.find((f) => f.id === person.id);
+  const farmer: Farmer = { ...known, id: person.id, name: person.name || known?.name || "", addedAt: known?.addedAt ?? Date.now(), role: person.role };
+  const farmers = [...state.settings.farmers.filter((f) => f.id !== person.id), farmer];
+  await updateSettings({ farmers, farmerId: person.id, activeSince: Date.now() });
+  // Someone who has just registered stays on the start screen until they tap on.
+  if (enter) set({ entered: true });
+}
+
 /** Nothing is removed: the farmer's records stay on the phone under their ID until they are sent. */
 export async function signOut() {
   await updateSettings({ farmerId: "", activeSince: null });

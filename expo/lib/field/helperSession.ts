@@ -22,6 +22,8 @@ let state: HelperState = { status: "starting", dashboard: null, loading: false, 
 // The pass for the back office. It lives in memory; only what renews it goes into the phone's protected storage.
 let access: { token: string; until: number } | null = null;
 let refresh: string | null = null;
+// Who the pass belongs to at BST. Needed to find the person's own badge and documents.
+let uid: string | null = null;
 
 const listeners = new Set<() => void>();
 const subscribe = (l: () => void) => {
@@ -34,17 +36,27 @@ function set(next: Partial<HelperState>) {
   state = { ...state, ...next };
   listeners.forEach((l) => l());
 }
+/** What the phone holds about the signed-in helper right now. */
+export const helperNow = () => state;
 export function useHelper(): HelperState {
   return useSyncExternalStore(subscribe, () => state, () => state);
 }
 
-async function post(path: string, body: unknown, bearer?: string): Promise<{ status: number; body: unknown } | null> {
+type Answer = { status: number; body: unknown };
+interface Call {
+  method?: "GET" | "POST" | "DELETE";
+  body?: unknown;
+  headers?: Record<string, string>;
+}
+
+async function send(path: string, call: Call, bearer?: string): Promise<Answer | null> {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), 30000);
   try {
-    const headers: Record<string, string> = { apikey: PUBLIC_KEY, "content-type": "application/json" };
+    const headers: Record<string, string> = { apikey: PUBLIC_KEY, ...call.headers };
+    if (call.body !== undefined) headers["content-type"] = "application/json";
     if (bearer) headers.Authorization = `Bearer ${bearer}`;
-    const res = await fetch(`${SERVER}${path}`, { method: "POST", headers, body: JSON.stringify(body), signal: abort.signal });
+    const res = await fetch(`${SERVER}${path}`, { method: call.method ?? "POST", headers, body: call.body === undefined ? undefined : JSON.stringify(call.body), signal: abort.signal });
     return { status: res.status, body: await res.json().catch(() => null) };
   } catch {
     return null;
@@ -52,13 +64,15 @@ async function post(path: string, body: unknown, bearer?: string): Promise<{ sta
     clearTimeout(timer);
   }
 }
+const post = (path: string, body: unknown, bearer?: string) => send(path, { body }, bearer);
 
 async function keep(body: unknown): Promise<boolean> {
-  const b = body as { access_token?: unknown; refresh_token?: unknown; expires_in?: unknown } | null;
+  const b = body as { access_token?: unknown; refresh_token?: unknown; expires_in?: unknown; user?: { id?: unknown } } | null;
   if (!b || typeof b.access_token !== "string" || typeof b.refresh_token !== "string") return false;
   const seconds = typeof b.expires_in === "number" && b.expires_in > 0 ? b.expires_in : 3600;
   access = { token: b.access_token, until: Date.now() + seconds * 1000 };
   refresh = b.refresh_token;
+  if (typeof b.user?.id === "string") uid = b.user.id;
   await secureSet(KEY, refresh);
   return true;
 }
@@ -66,6 +80,7 @@ async function keep(body: unknown): Promise<boolean> {
 async function forget() {
   access = null;
   refresh = null;
+  uid = null;
   await secureDelete(KEY);
   set({ status: "out", dashboard: null, loading: false, problem: null, loadedAt: 0 });
 }
@@ -89,23 +104,57 @@ function renew(): Promise<"ok" | "offline" | "ended"> {
   return renewing;
 }
 
-/** One private call for the signed-in helper. "ended": the sign-in is over and the helper has been signed out. */
-async function rpc(name: string, body: unknown): Promise<{ status: number; body: unknown } | "offline" | "ended"> {
-  for (let attempt = 0; attempt < 2; attempt++) {
-    if (!access || access.until - Date.now() < 60000 || attempt) {
-      const renewed = await renew();
-      if (renewed === "ended") {
-        await forget();
-        return "ended";
-      }
-      if (renewed === "offline") return "offline";
+/** A pass that is good for the next minute at least. "ended": the sign-in is over and the helper has been signed out. */
+async function pass(force = false): Promise<string | "offline" | "ended"> {
+  if (force || !access || access.until - Date.now() < 60000) {
+    const renewed = await renew();
+    if (renewed === "ended") {
+      await forget();
+      return "ended";
     }
-    const res = await post(`/rest/v1/rpc/${name}`, body, access!.token);
+    if (renewed === "offline") return "offline";
+  }
+  return access!.token;
+}
+
+/** One private call for the signed-in helper. "ended": the sign-in is over and the helper has been signed out. */
+export async function authed(path: string, call: Call = {}): Promise<Answer | "offline" | "ended"> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const token = await pass(attempt > 0);
+    if (token === "offline" || token === "ended") return token;
+    const res = await send(path, call, token);
     if (!res) return "offline";
     if (res.status !== 401) return res;
   }
   await forget();
   return "ended";
+}
+const rpc = (name: string, body: unknown) => authed(`/rest/v1/rpc/${name}`, { body });
+
+/** The pass itself, for sending a file, which goes up outside the ordinary calls. */
+export async function helperPass(): Promise<{ token: string; uid: string } | "offline" | "ended"> {
+  const token = await pass();
+  if (token === "offline" || token === "ended") return token;
+  // A sign-in found when the app opened says who it belongs to only once it has been renewed.
+  if (!uid) {
+    const again = await pass(true);
+    if (again === "offline" || again === "ended") return again;
+    if (!uid) return "offline";
+    return { token: again, uid };
+  }
+  return { token, uid };
+}
+
+/**
+ * A pass for one call only, for someone with a BST account who is no Facilitator or Ambassador and so has no
+ * pages here: nothing about it is kept. "wrong": the email or password is not right.
+ */
+export async function onePass(email: string, password: string): Promise<string | "wrong" | "offline" | "failed"> {
+  const res = await post("/auth/v1/token?grant_type=password", { email: email.trim(), password });
+  if (!res) return "offline";
+  if (res.status === 400 || res.status === 401 || res.status === 422) return "wrong";
+  const token = (res.body as { access_token?: unknown } | null)?.access_token;
+  return res.status === 200 && typeof token === "string" ? token : "failed";
 }
 
 let started = false;
