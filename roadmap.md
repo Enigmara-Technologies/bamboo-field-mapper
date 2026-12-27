@@ -28,3 +28,7 @@
 - [ ] Plot drawing on the satellite map and dragging a corner checked on a real phone (waits on: iPhone/Android build and install)
 - [x] Farmers name the facilitator or ambassador who helped them sign up (required); "My network" page for facilitators and ambassadors
 - [ ] Back office side of facilitators: links, admin reassignment of farmers and of facilitators' ambassadors, terms, incentive ledger, `field-link` and `field-network` (waits on: user pasting `bst-field-facilitators-request.md` from Files into the "Bamboo Synergy Technologies" project)
+- [x] Joining with an invite code: code, details, photo, terms and consent, BST ID; assisted registration of many people
+- [x] Signed-in pages for Facilitators and Ambassadors: codes with QR, people, incentives, Facilitators
+- [ ] Registration and helper sign-in tried against the live back office (waits on: a working invite code and a helper account from the owner)
+- [ ] Code scanner, profile photo from the camera and protected sign-in storage checked on a real phone (waits on: a new iPhone/Android build and install)

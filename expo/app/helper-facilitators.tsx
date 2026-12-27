@@ -48,6 +48,8 @@ export default function HelperFacilitatorsScreen() {
           }
           ItemSeparatorComponent={() => <View className="h-hairline bg-border" />}
           ListEmptyComponent={<Text className="text-[17px] leading-[24px] text-foreground">{t("hNoFacilitators")}</Text>}
+          // The note stands under the amounts in the list too.
+          ListFooterComponent={list.length ? <View className="mt-inset"><IncentiveNote /></View> : undefined}
           renderItem={({ item }) => (
             <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: "/helper-people", params: { f: item.id } })} className="min-h-[72px] flex-row items-center gap-item py-stack active:bg-secondary">
               <View className="flex-1">

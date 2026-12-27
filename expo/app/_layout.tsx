@@ -20,6 +20,7 @@ import { ReduceMotionSync, useEntranceReady } from "../lib/motion";
 import { navigationThemes, useAppColorScheme } from "../lib/theme";
 import { SyncPanel } from "../components/field/SyncPanel";
 import { ToastHost } from "../components/ui/Toast";
+import { initHelper } from "../lib/field/helperSession";
 import { initStore } from "../lib/field/store";
 import { startAutoSync } from "../lib/field/sync";
 import { palette } from "../lib/theme";
@@ -77,6 +78,8 @@ export default function RootLayout() {
   useEffect(() => {
     // Read what is saved on the phone, then start sending whatever is still waiting.
     initStore().then(startAutoSync);
+    // An earlier helper sign-in is looked up in the phone's protected storage.
+    initHelper();
   }, []);
 
   // A few milliseconds on Android and web, while storage answers which screens have had their entrance.
@@ -112,6 +115,10 @@ export default function RootLayout() {
                     <Stack.Screen name="areas" options={{ headerShown: true }} />
                     <Stack.Screen name="area" />
                     <Stack.Screen name="network" options={{ headerShown: true }} />
+                    <Stack.Screen name="helper" options={{ headerShown: true }} />
+                    <Stack.Screen name="helper-people" options={{ headerShown: true }} />
+                    <Stack.Screen name="helper-incentives" options={{ headerShown: true }} />
+                    <Stack.Screen name="helper-facilitators" options={{ headerShown: true }} />
                   </Stack>
                 </ExpandHost>
                 <SyncPanel />

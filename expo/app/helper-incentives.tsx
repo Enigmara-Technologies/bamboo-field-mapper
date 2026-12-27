@@ -65,6 +65,8 @@ export default function HelperIncentivesScreen() {
           }
           ItemSeparatorComponent={() => <View className="h-hairline bg-border" />}
           renderItem={({ item }) => <PersonRow person={item} trailing={money(item.earned)} />}
+          // The note stands under the amounts in the list too.
+          ListFooterComponent={people.length ? <View className="mt-inset"><IncentiveNote /></View> : undefined}
         />
       )}
     </View>
