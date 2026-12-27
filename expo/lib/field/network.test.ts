@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { farmerLink, farmerNeed, findHelpers, helperProblem, linkAnswer, needsHelper, networkEarnings, parseNetwork, sortNetwork } from "./network";
+import { farmerLink, farmerNeed, findHelpers, helperProblem, linkAnswer, needsHelper, parseNetwork, sortNetwork } from "./network";
 import { helperList, mergeGrid } from "./rules";
 import type { SharedGrid } from "./types";
 
@@ -10,39 +10,15 @@ const net = (patch: Record<string, unknown> = {}) => ({
   supervised: null, farmers: [], ...patch,
 });
 
-describe("facilitator and ambassador pay", () => {
-  test("a facilitator gets 0.80 a month for each clump of the farmers they signed up", () => {
-    const n = parseNetwork(net({ direct: { farmers: 12, farmersWithClumps: 12, clumps: { registered: 3450, approved: 3450 } } }), 1)!;
-    expect(networkEarnings(n).approved).toBe(2760);
+describe("the public counts of a facilitator or ambassador", () => {
+  test("the counts are the server's own", () => {
+    const n = parseNetwork(net(), 1)!;
+    expect([n.farmers, n.farmersWithClumps, n.registered, n.approved, n.pending, n.rejected]).toEqual([12, 10, 3450, 3000, 400, 50]);
   });
 
-  test("10,000 clumps bring 8,000 a month, 480,000 over the 60 months", () => {
-    const n = parseNetwork(net({ direct: { farmers: 35, farmersWithClumps: 35, clumps: { registered: 10000, approved: 0 } } }), 1)!;
-    expect(networkEarnings(n)).toEqual({ possible: 8000, approved: 0, possibleTotal: 480000 });
-  });
-
-  test("farmers with no clumps bring nothing", () => {
-    const n = parseNetwork(net({ direct: { farmers: 500, farmersWithClumps: 0, clumps: { registered: 0, approved: 0 } } }), 1)!;
-    expect(networkEarnings(n)).toEqual({ possible: 0, approved: 0, possibleTotal: 0 });
-  });
-
-  test("an ambassador gets 0.20 for the clumps under their facilitators and 0.80 for their own farmers", () => {
-    const n = parseNetwork(net({
-      role: "ambassador",
-      direct: { farmers: 5, farmersWithClumps: 5, clumps: { registered: 1000, approved: 1000 } },
-      supervised: { facilitators: 20, farmers: 400, clumps: { registered: 150000, approved: 150000 } },
-    }), 1)!;
-    expect(networkEarnings(n).approved).toBe(30000 + 800);
-  });
-
-  test("a facilitator is never credited with supervision, whatever the answer holds", () => {
+  test("a facilitator is never shown supervised facilitators, whatever the answer holds", () => {
     const n = parseNetwork(net({ supervised: { facilitators: 3, farmers: 9, clumps: { registered: 9000, approved: 9000 } } }), 1)!;
     expect(n.supervised).toBeNull();
-  });
-
-  test("the amounts come from the server when it sends them", () => {
-    const n = parseNetwork(net({ rates: { direct: 1, supervision: 0.25 }, direct: { farmers: 1, farmersWithClumps: 1, clumps: { registered: 100, approved: 100 } } }), 1)!;
-    expect(networkEarnings(n).approved).toBe(100);
   });
 
   test("an answer for someone who is not a facilitator or ambassador is no network", () => {

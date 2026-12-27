@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useSyncExternalStore } from "react";
 
 import { nextPlotNumber } from "./areas";
+import { helperSignOut } from "./helperSession";
 import { farmerLink } from "./network";
 import { keepMedia, loadAll, loadAreas, loadGrid, removeArea, removeRecord, saveArea as writeArea, saveGrid, saveRecord } from "./disk";
 import {
@@ -19,6 +20,8 @@ export interface Settings {
   farmers: Farmer[];
   /** When the signed-in farmer last signed in or confirmed it is still them. */
   activeSince: number | null;
+  /** Someone picked the language on this phone. Until then the registration screens open in Filipino. */
+  languageChosen?: boolean;
 }
 
 interface State {
@@ -206,6 +209,8 @@ export function activeFarmer(s: State = state): Farmer | null {
 /** Sign a farmer in on this phone. Works with no internet; the server checks the ID when records arrive. */
 export async function signIn(input: { id: string; name: string; temporary?: boolean; helper?: { id: string; name: string } }) {
   const { helper, ...who } = input;
+  // A helper's private pages never stay open for the next person.
+  if (input.id !== state.settings.farmerId) void helperSignOut();
   const known = state.settings.farmers.find((f) => f.id === input.id);
   const farmer: Farmer = { ...known, ...who, name: input.name || known?.name || "", addedAt: known?.addedAt ?? Date.now() };
   // Who helped is said once: a link the server already holds, or an earlier answer on this phone, stays.
@@ -226,6 +231,33 @@ export async function signIn(input: { id: string; name: string; temporary?: bool
 /** Nothing is removed: the farmer's records stay on the phone under their ID until they are sent. */
 export async function signOut() {
   await updateSettings({ farmerId: "", activeSince: null });
+  set({ entered: false });
+  void helperSignOut();
+}
+
+/**
+ * Someone who has just registered with an invite code becomes the phone's farmer. Only their BST ID and name are kept.
+ * The back office has already assigned them to their helper, so they are not asked who helped them.
+ * The start screen stays until they tap on.
+ */
+export async function keepRegistered(person: { farmerId: string; name: string; facilitator: { id: string; name: string } | null }) {
+  void helperSignOut();
+  const farmer: Farmer = {
+    id: person.farmerId, name: person.name, addedAt: Date.now(), role: "farmer",
+    helper: person.facilitator, helperSent: person.facilitator != null, helperRefused: false,
+  };
+  const farmers = [...state.settings.farmers.filter((f) => f.id !== farmer.id), farmer];
+  await updateSettings({ farmers, farmerId: farmer.id, activeSince: Date.now() });
+}
+
+/**
+ * Take someone off this phone who registered here on another person's phone and recorded nothing on it:
+ * their name must not stay behind. Someone with records or plots on the phone is only signed out.
+ */
+export async function forgetRegistered(id: string) {
+  const used = state.records.some((r) => r.farmerId === id) || state.areas.some((a) => a.farmerId === id);
+  const farmers = used ? state.settings.farmers : state.settings.farmers.filter((f) => f.id !== id);
+  await updateSettings({ farmers, ...(state.settings.farmerId === id ? { farmerId: "", activeSince: null } : {}) });
   set({ entered: false });
 }
 

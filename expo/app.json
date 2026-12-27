@@ -38,7 +38,7 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": "BST Field uses the camera so you can take photos and videos of your land for your planting record.",
+          "cameraPermission": "BST Field uses the camera so you can take photos and videos of your land, take your profile photo when you register, and scan an invite code.",
           "microphonePermission": "BST Field records sound when you film a video of your land.",
           "photosPermission": false
         }
@@ -51,6 +51,20 @@
           "imageWidth": 260,
           "resizeMode": "contain",
           "backgroundColor": "#0d1e13"
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "BST Field uses the camera so you can take photos and videos of your land, take your profile photo when you register, and scan an invite code.",
+          "microphonePermission": "BST Field records sound when you film a video of your land.",
+          "recordAudioAndroid": true
+        }
+      ],
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": false
         }
       ]
     ],

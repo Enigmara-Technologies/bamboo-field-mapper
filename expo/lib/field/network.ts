@@ -103,20 +103,6 @@ export function parseNetwork(value: unknown, now: number): Network | null {
   };
 }
 
-const cents = (n: number) => Math.round(n * 100) / 100;
-
-/**
- * What a network could bring each month. A clump counts for the person who signed its farmer up at the direct amount,
- * and for the ambassador overseeing that facilitator at the smaller amount; nothing is counted twice.
- * "possible": if every registered clump is approved and stays alive. "approved": the clumps BST has approved so far.
- */
-export function networkEarnings(n: Network): { possible: number; approved: number; possibleTotal: number } {
-  const over = n.supervised;
-  const possible = cents(n.registered * n.directRate + (over ? over.registered * n.supervisionRate : 0));
-  const approved = cents(n.approved * n.directRate + (over ? over.approved * n.supervisionRate : 0));
-  return { possible, approved, possibleTotal: cents(possible * n.months) };
-}
-
 /** Why a farmer needs a visit, most urgent first: clumps not accepted, no clumps at all, clumps still waiting for the check. */
 export function farmerNeed(f: NetworkFarmer): "rejected" | "none" | "pending" | null {
   if (f.rejected > 0) return "rejected";

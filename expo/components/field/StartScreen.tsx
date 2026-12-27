@@ -1,11 +1,14 @@
 import { Image } from "expo-image";
-import { useState } from "react";
+import { useLocalSearchParams } from "expo-router";
+import { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { FarmerSheet } from "@/components/field/FarmerSheet";
+import { Register } from "@/components/field/Register";
 import { Text } from "@/components/ui/Text";
 import { activeFarmer, confirmStillMe, signOut, updateSettings, useField } from "@/lib/field/store";
+import { inviteFromScan } from "@/lib/field/invite";
 import { needsHelper } from "@/lib/field/network";
 import { groupFarmerId } from "@/lib/field/rules";
 import { tick } from "@/lib/haptics";
@@ -21,7 +24,7 @@ const mainLabel = "text-center text-[17px] font-bold text-[#051e0e] dark:text-[#
 
 /**
  * What the app opens on. Whoever holds the phone says who they are before anything can be recorded:
- * the farmer who was signed in continues with one tap, anyone else signs in.
+ * the farmer who was signed in continues with one tap; anyone else joins with an invite code or signs in with their BST ID.
  */
 export function StartScreen() {
   const t = useT();
@@ -29,6 +32,13 @@ export function StartScreen() {
   const field = useField();
   const farmer = activeFarmer(field);
   const [sheet, setSheet] = useState(false);
+  const [joining, setJoining] = useState(false);
+  // The app was opened from an invite link: the code is already filled in.
+  const { invite } = useLocalSearchParams<{ invite?: string }>();
+  const linked = typeof invite === "string" ? inviteFromScan(invite) : null;
+  useEffect(() => {
+    if (linked && field.ready) setJoining(true);
+  }, [linked, field.ready]);
   // A farmer from before this question existed answers it before going on.
   const ask = farmer != null && needsHelper(farmer, field.helpers);
 
@@ -45,19 +55,21 @@ export function StartScreen() {
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              onPress={async () => {
-                await signOut();
-                setSheet(true);
-              }}
+              onPress={() => signOut()}
               className="mt-item min-h-[56px] items-center justify-center rounded-control bg-white/15 px-4 active:opacity-70"
             >
               <Text className="text-[17px] font-semibold text-white">{t("startNotMe")}</Text>
             </Pressable>
           </>
         ) : (
-          <Pressable accessibilityRole="button" onPress={() => setSheet(true)} className={mainButton}>
-            <Text className={mainLabel}>{t("signIn")}</Text>
-          </Pressable>
+          <>
+            <Pressable accessibilityRole="button" onPress={() => setJoining(true)} className={mainButton}>
+              <Text className={mainLabel}>{t("startInvite")}</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={() => setSheet(true)} className="mt-item min-h-[56px] items-center justify-center rounded-control bg-white/15 px-4 active:opacity-70">
+              <Text className="text-[17px] font-semibold text-white">{t("startHaveId")}</Text>
+            </Pressable>
+          </>
         )}
         <View className="mt-item flex-row justify-center gap-stack">
           {languages.map((l) => {
@@ -69,7 +81,7 @@ export function StartScreen() {
                 accessibilityState={{ selected: on }}
                 onPress={() => {
                   tick();
-                  updateSettings({ language: l.code });
+                  updateSettings({ language: l.code, languageChosen: true });
                 }}
                 className={on ? "min-h-[44px] min-w-[96px] items-center justify-center rounded-control bg-white/15 px-inset" : "min-h-[44px] min-w-[96px] items-center justify-center rounded-control px-inset active:bg-white/10"}
               >
@@ -79,6 +91,7 @@ export function StartScreen() {
           })}
         </View>
       </View>
+      <Register open={joining} onClose={() => setJoining(false)} initialCode={linked ?? undefined} />
       <FarmerSheet
         open={sheet}
         onClose={() => setSheet(false)}

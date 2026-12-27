@@ -6,18 +6,16 @@ import { tr } from "../i18n";
 import { chime, ring } from "./alarm";
 import { plotAnswer, waitingPlots } from "./areas";
 import { linkAnswer, NETWORK_FRESH_MS, parseNetwork } from "./network";
+import { fn, PUBLIC_KEY } from "./server";
 import { connectionStep, rejectReason, waitingToSend, type GridUpdate } from "./rules";
 import { applyGrid, dropPlot, getState, gridCursor, patchFarmer, patchPlot, patchRecord } from "./store";
 import type { AreaRecord, FieldRecord, RejectReason } from "./types";
 
-// The Bamboo Synergy Technologies server. The key is the public one that ships in that project's web pages.
-const SERVER = "https://c--3ea619f9-8fa1-4221-9195-0134bbbfee6c-prod.lovable.cloud";
-const INTAKE_URL = `${SERVER}/functions/v1/field-intake`;
-const AREA_URL = `${SERVER}/functions/v1/field-area`;
-const GRID_URL = `${SERVER}/functions/v1/field-grid`;
-const LINK_URL = `${SERVER}/functions/v1/field-link`;
-const NETWORK_URL = `${SERVER}/functions/v1/field-network`;
-const PUBLIC_KEY = "sb_publishable_FhZNAz8f91XWWlf0FGxmvg_OqhBFaiy";
+const INTAKE_URL = fn("field-intake");
+const AREA_URL = fn("field-area");
+const GRID_URL = fn("field-grid");
+const LINK_URL = fn("field-link");
+const NETWORK_URL = fn("field-network");
 
 export type SyncPhase = "idle" | "sending" | "offline" | "serverNotReady" | "needsFarmerId" | "refused";
 export interface SyncState {

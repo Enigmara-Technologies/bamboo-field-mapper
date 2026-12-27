@@ -1,4 +1,4 @@
-import { Stack } from "expo-router";
+import { Stack, useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, Platform, Pressable, View } from "react-native";
@@ -6,26 +6,26 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Text } from "@/components/ui/Text";
 import { formatCount } from "@/lib/field/areas";
-import { farmerNeed, networkEarnings, sortNetwork } from "@/lib/field/network";
-import { formatMoney, groupFarmerId } from "@/lib/field/rules";
+import { farmerNeed, sortNetwork } from "@/lib/field/network";
+import { groupFarmerId } from "@/lib/field/rules";
 import { activeFarmer, useField } from "@/lib/field/store";
 import { refreshNetwork } from "@/lib/field/sync";
-import { useT, type Key } from "@/lib/i18n";
+import { useT } from "@/lib/i18n";
 import { symbolProps } from "@/lib/symbols";
 import { useThemeColors } from "@/lib/theme";
 
 const mono = Platform.select({ ios: "Menlo", default: "monospace" });
-const notes: Key[] = ["netNote1", "netNote2", "netNote3", "netNote4", "netNote5"];
 const needText = { rejected: "needRejected", none: "needNone", pending: "needPending" } as const;
 
 /**
- * What a facilitator or ambassador sees about the farmers they signed up: how many, their clumps, and what
- * those could bring. The figures are the server's; the last ones received stay on the phone for use with no internet.
+ * The public counts of a facilitator or ambassador: how many farmers they signed up and those farmers' clumps.
+ * No money is shown here and none is worked out on the phone; incentives are on the signed-in helper pages.
  */
 export default function NetworkScreen() {
   const t = useT();
   const c = useThemeColors();
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const field = useField();
   const me = activeFarmer(field);
   const network = me?.network;
@@ -48,26 +48,19 @@ export default function NetworkScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me?.id, isTeam]);
 
-  const pay = network ? networkEarnings(network) : null;
-  const money = (n: number) => formatMoney(n, network?.currency ?? field.currency);
-  const rows: [string, string][] = network && pay
+  const rows: [string, string][] = network
     ? [
-        [t("netFarmers"), formatCount(network.farmers)],
         [t("netFarmersActive"), formatCount(network.farmersWithClumps)],
         [t("netRegistered"), formatCount(network.registered)],
         [t("netApproved"), formatCount(network.approved)],
         ...(network.pending ? ([[t("netPending"), formatCount(network.pending)]] as [string, string][]) : []),
         ...(network.rejected ? ([[t("netRejected"), formatCount(network.rejected)]] as [string, string][]) : []),
-        [t("netRate"), money(network.directRate)],
         ...(network.supervised
           ? ([
               [t("netTeam"), formatCount(network.supervised.facilitators)],
               [t("netTeamClumps"), formatCount(network.supervised.registered)],
-              [t("netTeamRate"), money(network.supervisionRate)],
             ] as [string, string][])
           : []),
-        [t("netApprovedPay"), `≈ ${money(pay.approved)}`],
-        [t("earningsTotal").replace("{m}", String(network.months)), `≈ ${money(pay.possibleTotal)}`],
       ]
     : [];
 
@@ -91,14 +84,10 @@ export default function NetworkScreen() {
     <Text className="text-[17px] leading-[24px] text-foreground">{t("netOnly")}</Text>
   ) : (
     <View>
-      {network && pay ? (
+      {network ? (
         <>
-          <Text className="text-[15px] font-semibold text-muted-foreground">{t("netTitle")}</Text>
-          <View className="mt-stack flex-row flex-wrap items-baseline gap-stack">
-            <Text className="text-[40px] font-bold leading-[48px] text-foreground" style={{ fontVariant: ["tabular-nums"] }}>≈ {money(pay.possible)}</Text>
-            <Text className="text-[17px] font-semibold text-muted-foreground">{t("earningsMonth")}</Text>
-          </View>
-          <Text className="mt-inset text-[17px] leading-[24px] text-foreground">{t("netWhy")}</Text>
+          <Text className="text-[15px] font-semibold text-muted-foreground">{t("netFarmers")}</Text>
+          <Text className="mt-stack text-[40px] font-bold leading-[48px] text-foreground" style={{ fontVariant: ["tabular-nums"] }}>{formatCount(network.farmers)}</Text>
         </>
       ) : busy ? (
         // The shape of what is coming, while the first answer is on its way.
@@ -135,12 +124,11 @@ export default function NetworkScreen() {
         </View>
       ) : null}
 
-      <View className="mt-group rounded-card bg-secondary p-inset">
-        <Text className="text-[17px] font-bold text-foreground">{t("earningsNoteTitle")}</Text>
-        {notes.map((key) => (
-          <Text key={key} className="mt-stack text-[15px] leading-[21px] text-foreground">{t(key)}</Text>
-        ))}
-      </View>
+      <Pressable accessibilityRole="button" onPress={() => router.push("/helper")} className="mt-group min-h-[56px] flex-row items-center gap-item rounded-card bg-card px-inset active:bg-secondary">
+        <SymbolView {...symbolProps("person.3")} size={22} tintColor={c.foreground} />
+        <Text className="flex-1 text-[17px] text-foreground">{t("helperPages")}</Text>
+        <SymbolView {...symbolProps("chevron.right")} size={18} tintColor={c.mutedForeground} />
+      </Pressable>
 
       {network ? <Text className="mb-stack mt-group text-[15px] font-semibold text-muted-foreground">{t("netList")}</Text> : null}
     </View>

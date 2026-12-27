@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/Input";
 import { Text } from "@/components/ui/Text";
 import { useToast } from "@/components/ui/Toast";
 import { needsHelper } from "@/lib/field/network";
-import { farmerRecords, groupFarmerId, normaliseFarmerId, temporaryFarmerId, validFarmerId, waitingToSend } from "@/lib/field/rules";
+import { farmerRecords, groupFarmerId, normaliseFarmerId, validFarmerId, waitingToSend } from "@/lib/field/rules";
 import { activeFarmer, setHelper, signIn, signOut, useField } from "@/lib/field/store";
 import { runSync } from "@/lib/field/sync";
 import { success } from "@/lib/haptics";
@@ -26,14 +26,15 @@ const primaryButton = "min-h-[56px] items-center justify-center rounded-control 
 interface Props {
   open: boolean;
   onClose: () => void;
-  onNetwork?: () => void;
+  /** Open the pages for Facilitators and Ambassadors. */
+  onHelperPages?: () => void;
   /** Open straight on the "who helped you" question for the signed-in farmer. */
   askHelper?: boolean;
   /** The signed-in farmer has answered it. */
   onHelper?: () => void;
 }
 
-export function FarmerSheet({ open, onClose, onNetwork, askHelper, onHelper }: Props) {
+export function FarmerSheet({ open, onClose, onHelperPages, askHelper, onHelper }: Props) {
   const t = useT();
   const c = useThemeColors();
   const insets = useSafeAreaInsets();
@@ -44,7 +45,6 @@ export function FarmerSheet({ open, onClose, onNetwork, askHelper, onHelper }: P
   const shown = useRef(current);
   if (open) shown.current = current;
   const farmer = shown.current;
-  const [noId, setNoId] = useState(false);
   const [id, setId] = useState("");
   const [name, setName] = useState("");
   const [helper, setHelperChoice] = useState<{ id: string; name: string } | undefined>(undefined);
@@ -54,7 +54,6 @@ export function FarmerSheet({ open, onClose, onNetwork, askHelper, onHelper }: P
 
   useEffect(() => {
     if (!open) return;
-    setNoId(false);
     setId("");
     setName("");
     setHelperChoice(undefined);
@@ -66,10 +65,10 @@ export function FarmerSheet({ open, onClose, onNetwork, askHelper, onHelper }: P
   const cleanName = name.trim().replace(/\s+/g, " ");
   const idOk = validFarmerId(cleanId);
   // Not asked: someone who answered before on this phone, and BST's own facilitators and ambassadors.
-  const before = noId ? undefined : field.settings.farmers.find((f) => f.id === cleanId);
-  const returning = !noId && idOk && !needsHelper(before ?? { id: cleanId }, field.helpers);
-  const helperOk = returning || (helper !== undefined && (noId || helper.id !== cleanId));
-  const valid = cleanName.length >= 2 && (noId || idOk) && helperOk;
+  const before = field.settings.farmers.find((f) => f.id === cleanId);
+  const returning = idOk && !needsHelper(before ?? { id: cleanId }, field.helpers);
+  const helperOk = returning || (helper !== undefined && helper.id !== cleanId);
+  const valid = cleanName.length >= 2 && idOk && helperOk;
   const helperName = (h: { id: string; name: string }) => h.name || field.helpers.find((x) => x.id === h.id)?.name || groupFarmerId(h.id);
 
   const start = async (who: { id: string; name: string; temporary?: boolean; helper?: { id: string; name: string } }) => {
@@ -92,7 +91,7 @@ export function FarmerSheet({ open, onClose, onNetwork, askHelper, onHelper }: P
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
         {picking ? (
           <HelperPicker
-            farmerId={farmer ? farmer.id : asked ? asked.id : noId ? "" : cleanId}
+            farmerId={farmer ? farmer.id : asked ? asked.id : cleanId}
             onBack={() => {
               setPicking(false);
               setAsked(null);
@@ -127,8 +126,8 @@ export function FarmerSheet({ open, onClose, onNetwork, askHelper, onHelper }: P
             ) : null}
             {farmer.helper ? (
               <View className="mt-inset">
-                <Text className="text-[15px] font-semibold text-muted-foreground">{t("helperBy")}</Text>
-                <Text className="mt-inline text-[17px] font-semibold text-foreground">{helperName(farmer.helper)}</Text>
+                <Text className="text-[15px] font-semibold text-muted-foreground">{t("yourFacilitator")}</Text>
+                <Text className="mt-inline text-[17px] font-semibold text-foreground">{helperName(farmer.helper)} ({groupFarmerId(farmer.helper.id)})</Text>
                 {farmer.helperSent ? null : <Text className="mt-inline text-[13px] leading-[18px] text-muted-foreground">{t("helperWaiting")}</Text>}
               </View>
             ) : needsHelper(farmer, field.helpers) ? (
@@ -138,10 +137,10 @@ export function FarmerSheet({ open, onClose, onNetwork, askHelper, onHelper }: P
                 <SymbolView {...symbolProps("chevron.right")} size={18} tintColor={c.mutedForeground} />
               </Pressable>
             ) : null}
-            {onNetwork && (farmer.role === "facilitator" || farmer.role === "ambassador") ? (
-              <Pressable accessibilityRole="button" onPress={onNetwork} className="mt-item min-h-[56px] flex-row items-center gap-item rounded-control bg-secondary px-inset active:opacity-70">
+            {onHelperPages && (farmer.role === "facilitator" || farmer.role === "ambassador") ? (
+              <Pressable accessibilityRole="button" onPress={onHelperPages} className="mt-item min-h-[56px] flex-row items-center gap-item rounded-control bg-secondary px-inset active:opacity-70">
                 <SymbolView {...symbolProps("person.3")} size={22} tintColor={c.foreground} />
-                <Text className="flex-1 text-[17px] font-semibold text-foreground">{t("myNetwork")}</Text>
+                <Text className="flex-1 text-[17px] font-semibold text-foreground">{t("helperPages")}</Text>
                 <SymbolView {...symbolProps("chevron.right")} size={18} tintColor={c.mutedForeground} />
               </Pressable>
             ) : null}
@@ -200,27 +199,21 @@ export function FarmerSheet({ open, onClose, onNetwork, askHelper, onHelper }: P
             ListFooterComponent={
               <View>
                 <Text className="mb-item mt-group text-[15px] font-semibold text-muted-foreground">{t("newOnPhone")}</Text>
-                {noId ? (
-                  <Text className="mb-item text-[15px] leading-[21px] text-muted-foreground">{t("noIdBody")}</Text>
-                ) : (
-                  <>
-                  <Text className="mb-inline text-[15px] font-semibold text-foreground">{t("farmerId")}</Text>
-                  <Input
-                    value={id}
-                    onChangeText={setId}
-                    placeholder={t("farmerIdPlaceholder")}
-                    accessibilityLabel={t("farmerId")}
-                    autoCapitalize="characters"
-                    autoCorrect={false}
-                    maxLength={14}
-                    className="min-h-[56px] text-[17px]"
-                    style={{ fontFamily: mono }}
-                  />
-                  <Text className={cleanId.length >= 8 && !idOk ? "mb-item mt-inline text-[15px] leading-[21px] text-destructive" : "mb-item mt-inline text-[15px] leading-[21px] text-muted-foreground"}>
-                    {t("farmerIdRule")}
-                  </Text>
-                  </>
-                )}
+                <Text className="mb-inline text-[15px] font-semibold text-foreground">{t("farmerId")}</Text>
+                <Input
+                  value={id}
+                  onChangeText={setId}
+                  placeholder={t("farmerIdPlaceholder")}
+                  accessibilityLabel={t("farmerId")}
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  maxLength={14}
+                  className="min-h-[56px] text-[17px]"
+                  style={{ fontFamily: mono }}
+                />
+                <Text className={cleanId.length >= 8 && !idOk ? "mb-item mt-inline text-[15px] leading-[21px] text-destructive" : "mb-item mt-inline text-[15px] leading-[21px] text-muted-foreground"}>
+                  {t("farmerIdRule")}
+                </Text>
                 <Text className="mb-inline text-[15px] font-semibold text-foreground">{t("yourName")}</Text>
                 <Input
                   value={name}
@@ -241,7 +234,7 @@ export function FarmerSheet({ open, onClose, onNetwork, askHelper, onHelper }: P
                       </Text>
                       <SymbolView {...symbolProps("chevron.right")} size={18} tintColor={c.mutedForeground} />
                     </Pressable>
-                    {helper && !noId && helper.id === cleanId ? <Text className="mt-inline text-[15px] leading-[21px] text-destructive">{t("helperSelf")}</Text> : null}
+                    {helper && helper.id === cleanId ? <Text className="mt-inline text-[15px] leading-[21px] text-destructive">{t("helperSelf")}</Text> : null}
                   </>
                 )}
                 <Pressable
@@ -249,14 +242,11 @@ export function FarmerSheet({ open, onClose, onNetwork, askHelper, onHelper }: P
                   accessibilityState={{ disabled: !valid }}
                   disabled={!valid}
                   onPress={() =>
-                    start(noId ? { id: temporaryFarmerId(), name: cleanName, temporary: true, helper } : { id: cleanId, name: cleanName, helper: returning ? undefined : helper })
+                    start({ id: cleanId, name: cleanName, helper: returning ? undefined : helper })
                   }
                   className={valid ? `mt-inset ${primaryButton} active:opacity-80` : `mt-inset ${primaryButton} opacity-40`}
                 >
-                  <Text className="text-[17px] font-bold text-primary-foreground">{t(noId ? "registerMe" : "startRecording")}</Text>
-                </Pressable>
-                <Pressable accessibilityRole="button" onPress={() => setNoId(!noId)} className="mt-stack min-h-[48px] items-center justify-center rounded-control active:bg-secondary">
-                  <Text className="text-[17px] font-semibold text-primary">{t(noId ? "haveId" : "haveNoId")}</Text>
+                  <Text className="text-[17px] font-bold text-primary-foreground">{t("startRecording")}</Text>
                 </Pressable>
                 <Text className="mt-inset text-[15px] leading-[21px] text-muted-foreground">{t("handOverRule")}</Text>
                 <Pressable accessibilityRole="button" onPress={onClose} className="mt-group min-h-[56px] items-center justify-center rounded-control bg-secondary px-4 active:opacity-70">
