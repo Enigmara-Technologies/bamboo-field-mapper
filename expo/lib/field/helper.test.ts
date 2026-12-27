@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { eventCodes, expiryFor, newCodeBody, parseDashboard, personalCode, personNeed, sortPeople, sumFacilitators, type Dashboard, type Person } from "./helper";
+import { dashboardEstimate, estimate, estimateNotes, eventCodes, expiryFor, newCodeBody, parseDashboard, personalCode, personNeed, sortPeople, sumFacilitators, type Dashboard, type Person } from "./helper";
 
 const person = (name: string, patch: Partial<Person> = {}): Person => ({
   id: name.toUpperCase().padEnd(8, "2").slice(0, 8), name, since: null, code: "K7M2QX", event: null, withdrawn: false,
@@ -91,5 +91,47 @@ describe("making an event code", () => {
     expect(new Date(expiryFor(1, now)!).getTime()).toBe(new Date(2027, 0, 14, 23, 59, 59).getTime());
     expect(new Date(expiryFor(7, now)!).getTime()).toBe(new Date(2027, 0, 20, 23, 59, 59).getTime());
     expect(expiryFor(null, now)).toBeNull();
+  });
+});
+
+describe("the estimate a helper sees", () => {
+  const totals = (registered: number, approved: number) => ({ people: 2, peopleWithLand: 2, plots: 2, areaM2: 1000, clumps: { registered, approved, pending: registered - approved, rejected: 0 }, earned: 0 });
+  const fac = (id: string, registered: number, approved: number) => ({ id, name: id, place: null, eligible: true, totals: totals(registered, approved), people: [], supervisionEarned: 0 });
+
+  test("204 registered clumps at 0.80 are 163.20 a month, approved or not", () => {
+    const e = estimate({ registered: 204, approved: 200, pending: 4 }, 0.8, 60)!;
+    expect(e.monthly).toBe(163.2);
+    expect(e.total).toBe(9792);
+    expect(estimate({ registered: 204, approved: 0, pending: 204 }, 0.8, 60)!.monthly).toBe(163.2);
+  });
+  test("no rate from the back office means no estimate, and no period means no total", () => {
+    expect(estimate({ registered: 204, approved: 200, pending: 4 }, null, 60)).toBeNull();
+    expect(estimate({ registered: 204, approved: 200, pending: 4 }, 0.8, null)!.total).toBeNull();
+  });
+  test("a Facilitator's estimate is their own farmers only", () => {
+    const d = parseDashboard(board({ direct: totals(204, 200), facilitators: [fac("AAAA2222", 1000, 0)] })) as Dashboard;
+    const e = dashboardEstimate(d)!;
+    expect(e.supervision).toBeNull();
+    expect(e.monthly).toBe(163.2);
+  });
+  test("an Ambassador gets 0.80 on their own farmers and 0.20 on every clump of their Facilitators' farmers", () => {
+    const d = parseDashboard(board({ role: "ambassador", direct: totals(204, 200), facilitators: [fac("AAAA2222", 1000, 400), fac("BBBB2222", 500, 500)] })) as Dashboard;
+    const e = dashboardEstimate(d)!;
+    expect(e.direct.monthly).toBe(163.2);
+    expect(e.supervision!.clumps).toBe(1500);
+    expect(e.supervision!.monthly).toBe(300);
+    expect(e.monthly).toBe(463.2);
+    expect(e.total).toBe(27792);
+    expect(e.pending).toBe(604);
+    expect(e.approved).toBe(1100);
+  });
+  test("the admin's rate is used, whatever it is", () => {
+    const d = parseDashboard(board({ rates: { direct: 1.25, supervision: 0.2 }, direct: totals(204, 204) })) as Dashboard;
+    expect(dashboardEstimate(d)!.monthly).toBe(255);
+  });
+  test("waiting clumps bring the approval note, approved ones the paid-with-the-farmer note", () => {
+    expect(estimateNotes({ approved: 0, pending: 4 })).toEqual({ pending: true, approved: false });
+    expect(estimateNotes({ approved: 200, pending: 0 })).toEqual({ pending: false, approved: true });
+    expect(estimateNotes({ approved: 200, pending: 4 })).toEqual({ pending: true, approved: true });
   });
 });

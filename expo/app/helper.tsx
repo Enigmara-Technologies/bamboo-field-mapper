@@ -10,11 +10,12 @@ import { Input } from "@/components/ui/Input";
 import { Text } from "@/components/ui/Text";
 import { useToast } from "@/components/ui/Toast";
 import { formatCount } from "@/lib/field/areas";
-import { CODE_DAYS, eventCodes, newCodeBody, personalCode, type InviteCode } from "@/lib/field/helper";
+import { CODE_DAYS, dashboardEstimate, eventCodes, newCodeBody, personalCode, type InviteCode } from "@/lib/field/helper";
 import { closeCode, createCode, helperSignIn, helperSignOut, loadDashboard, useHelper } from "@/lib/field/helperSession";
 import { groupInvite, inviteLink } from "@/lib/field/invite";
-import { groupFarmerId } from "@/lib/field/rules";
+import { formatMoney, groupFarmerId } from "@/lib/field/rules";
 import { activeFarmer, useField } from "@/lib/field/store";
+import { useHelperFresh } from "@/lib/field/useHelperFresh";
 import { success, tick } from "@/lib/haptics";
 import { useT, type Key } from "@/lib/i18n";
 import { symbolProps } from "@/lib/symbols";
@@ -33,13 +34,8 @@ const signInProblem: Record<string, Key> = { wrong: "hWrong", offline: "hOffline
  */
 export default function HelperScreen() {
   const t = useT();
-  const helper = useHelper();
-
-  useEffect(() => {
-    // Opening the page asks for fresh figures.
-    if (helper.status === "in" && Date.now() - helper.loadedAt > 60000) loadDashboard();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [helper.status]);
+  // Opening the page asks for fresh figures, and they keep refreshing while it is shown.
+  const helper = useHelperFresh();
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
@@ -100,6 +96,7 @@ function Codes() {
   const router = useRouter();
   const toast = useToast();
   const { dashboard: d, loading, problem } = useHelper();
+  const [pulling, setPulling] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   const [registering, setRegistering] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -157,9 +154,10 @@ function Codes() {
     if (result !== "ok") toast.show({ message: t(result === "offline" ? "hOffline" : "hCloseFailed") });
   };
 
+  const est = dashboardEstimate(d);
   const links: { key: Key; icon: SFSymbol; android?: AndroidSymbol; to: "/helper-people" | "/helper-incentives" | "/helper-facilitators" | "/badge" | "/vault"; value?: string }[] = [
     { key: "hMyPeople", icon: "person.2", to: "/helper-people", value: formatCount(d.direct.people) },
-    { key: "hMyIncentives", icon: "banknote", to: "/helper-incentives" },
+    { key: "hMyIncentives", icon: "banknote", to: "/helper-incentives", value: est ? formatMoney(est.monthly, d.currency) : undefined },
     ...(d.facilitators ? [{ key: "hMyFacilitators" as Key, icon: "person.3" as SFSymbol, to: "/helper-facilitators" as const, value: formatCount(d.facilitators.length) }] : []),
     { key: "homeBadge", icon: "person.text.rectangle", android: "badge", to: "/badge" },
     { key: "homeVault", icon: "folder", to: "/vault" },
@@ -225,8 +223,12 @@ function Codes() {
         keyExtractor={(x) => x.code}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
-        refreshing={loading}
-        onRefresh={() => loadDashboard()}
+        refreshing={pulling}
+        onRefresh={async () => {
+          setPulling(true);
+          await loadDashboard();
+          setPulling(false);
+        }}
         contentContainerStyle={padding}
         ListHeaderComponent={header}
         ItemSeparatorComponent={() => <View className="h-hairline bg-border" />}

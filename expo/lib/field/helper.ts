@@ -1,4 +1,4 @@
-import { validCurrency, validFarmerId, validMonths } from "./rules";
+import { estimateEarnings, validCurrency, validFarmerId, validMonths } from "./rules";
 import { normaliseInvite, validInvite } from "./invite";
 
 /** Bamboo clumps as the back office counts them. */
@@ -203,4 +203,63 @@ export function newCodeBody(input: { label: string; place: string; days: number 
   const uses = input.maxUses.trim();
   if (uses && (!/^\d{1,6}$/.test(uses) || Number(uses) < 1)) return { problem: "maxUses" as const };
   return { body: { _label: label, _place: input.place.trim() || null, _expires_at: expiryFor(input.days, now), _max_uses: uses ? Number(uses) : null } };
+}
+
+/**
+ * What a helper may expect each month: every clump their farmers registered, approved or not, times BST's rate.
+ * It is an estimate only; what BST has recorded or paid is shown beside it, never mixed into it.
+ */
+export interface Estimate {
+  /** Clumps that count: approved ones and those still waiting for BST's check. */
+  clumps: number;
+  approved: number;
+  pending: number;
+  rate: number;
+  monthly: number;
+  /** Over the whole payment period; null when the back office sent no period. */
+  total: number | null;
+}
+type Counted = Pick<Clumps, "registered" | "approved" | "pending">;
+
+/** Null when the back office sent no rate: the phone never makes one up. */
+export function estimate(c: Counted, rate: number | null, months: number | null): Estimate | null {
+  if (rate == null) return null;
+  const sums = estimateEarnings(c.registered, rate, months ?? 0);
+  return { clumps: c.registered, approved: c.approved, pending: c.pending, rate, monthly: sums.monthly, total: months == null ? null : sums.total };
+}
+
+/** One person's part of their helper's estimate. */
+export function personEstimate(p: Counted, rate: number | null, months: number | null): Estimate | null {
+  return estimate(p, rate, months);
+}
+
+export interface DashboardEstimate {
+  /** For the farmers the helper signed up themselves. */
+  direct: Estimate;
+  /** An Ambassador only: for the farmers of the Facilitators they look after. */
+  supervision: Estimate | null;
+  monthly: number;
+  total: number | null;
+  approved: number;
+  pending: number;
+}
+
+/** A helper's whole estimate: their own farmers at the direct rate and, for an Ambassador, their Facilitators' farmers at the supervision rate. */
+export function dashboardEstimate(d: Pick<Dashboard, "direct" | "rates" | "paymentMonths" | "facilitators">): DashboardEstimate | null {
+  const direct = estimate(d.direct.clumps, d.rates.direct, d.paymentMonths);
+  if (!direct) return null;
+  const supervision = d.facilitators ? estimate(sumFacilitators(d.facilitators).totals.clumps, d.rates.supervision, d.paymentMonths) : null;
+  const cents = (n: number) => Math.round(n * 100) / 100;
+  return {
+    direct, supervision,
+    monthly: cents(direct.monthly + (supervision?.monthly ?? 0)),
+    total: direct.total == null ? null : cents(direct.total + (supervision?.total ?? 0)),
+    approved: direct.approved + (supervision?.approved ?? 0),
+    pending: direct.pending + (supervision?.pending ?? 0),
+  };
+}
+
+/** Which notes stand under an estimate: clumps still waiting depend on approval; approved ones are paid only when the farmer is paid. */
+export function estimateNotes(e: { approved: number; pending: number }): { pending: boolean; approved: boolean } {
+  return { pending: e.pending > 0, approved: e.approved > 0 };
 }

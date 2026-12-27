@@ -8,4 +8,4 @@
 - Badge and file vault (`account.ts`, `badge.ts`, `vault.ts`) go through `authed`/`helperPass` in `helperSession.ts` and keep nothing on the phone; vault deletes go through `ConfirmDelete`. Why: private data on shared phones.
 - Printing is `printing.ts` (`printing.web.ts` in the browser build); new native modules stay behind `native.ts`. Why: a build without the module must show a message, not close.
 - Never write a regular expression like `/[-:T]/` in app code: Tailwind reads `[a:b]` as a class and the native build fails. Why: it broke the build once.
-
+- Helper incentive estimates are pure functions in `helper.ts` (`estimate`, `dashboardEstimate`): registered clumps times the server's rate, never a rate made up on the phone, always shown through `EstimateCard`/`EstimateBadge` with the approval and payment notes; recorded amounts stay exactly as the server sends them. Helper screens refresh through `useHelperFresh`. Why: user requirement; the estimate is the helpers' main encouragement.

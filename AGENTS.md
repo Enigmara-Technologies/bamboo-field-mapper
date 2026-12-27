@@ -53,7 +53,6 @@ use the editor.
 - A plot is sent whole to the `field-area` function with a `revision`; it counts as sent only when the server echoes id and revision (`plotAnswer`). A deleted plot the server holds stays as a `deleted` record until the server confirms. Why: edits and deletes must reach the server's cell list.
 - GPS is one shared watch (`useGps.ts`). Why: a second watch gets no fixes in the browser build.
 - A farmer's helper (`Farmer.helper`, `helperSent`) is sent by `pushLinks` to `field-link` and counts only when the server echoes the farmer's ID (`linkAnswer`); `field-grid`'s `farmer.facilitator` replaces it. Why: only BST's admin may change a link.
-- Incentive amounts are shown only as the server sends them (`helper.ts`), never computed from clump counts. Why: BST's rule.
 - Invite-code registration (`Register.tsx`, `invite.ts`, `register.ts`) is online only and writes nothing about the person to the phone except the returned ID and name (`keepRegistered`). Why: shared phones.
 - Helper pages (`helperSession.ts`): figures in memory only, token via `secure.ts`, ended when the phone's farmer changes. Why: private data.
 - Roles, updates and terms: rules in `expo/lib/field/release.ts`, fetched by `appCheck.ts`; `mayRecordLand` guards record creation. `APP_VERSION` is `expo/app.json`'s version. Why: BST decides roles and terms.

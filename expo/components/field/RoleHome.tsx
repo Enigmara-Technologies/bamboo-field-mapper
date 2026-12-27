@@ -8,9 +8,10 @@ import { FarmerSheet } from "@/components/field/FarmerSheet";
 import { Text } from "@/components/ui/Text";
 import { useToast } from "@/components/ui/Toast";
 import { waitingPlots } from "@/lib/field/areas";
-import { useHelper } from "@/lib/field/helperSession";
+import { dashboardEstimate } from "@/lib/field/helper";
+import { useHelperFresh } from "@/lib/field/useHelperFresh";
 import { homeTiles, type Tile } from "@/lib/field/release";
-import { farmerRecords, groupFarmerId, waitingToSend } from "@/lib/field/rules";
+import { farmerRecords, formatMoney, groupFarmerId, waitingToSend } from "@/lib/field/rules";
 import { activeFarmer, useField } from "@/lib/field/store";
 import { useT, type Key } from "@/lib/i18n";
 import { symbolProps } from "@/lib/symbols";
@@ -43,12 +44,14 @@ export function RoleHome() {
   const router = useRouter();
   const toast = useToast();
   const field = useField();
-  const helper = useHelper();
+  // A signed-in helper sees their estimate here, kept fresh while this page is shown.
+  const helper = useHelperFresh();
   const me = activeFarmer(field);
   const [sheet, setSheet] = useState(false);
   if (!me) return null;
   const list = homeTiles(me.role);
   const waiting = waitingToSend(farmerRecords(field.records, me.id)).length + waitingPlots(field.areas).filter((a) => a.farmerId === me.id).length;
+  const est = helper.dashboard ? dashboardEstimate(helper.dashboard) : null;
   const isHelper = me.role === "facilitator" || me.role === "ambassador";
 
   const open = (key: Tile) => {
@@ -79,7 +82,11 @@ export function RoleHome() {
           {list.map((key, i) => {
             const tile = tiles[key];
             const first = i === 0;
-            const sub = key === "saved" && waiting ? t("homeSavedSub").replace("{n}", String(waiting)) : t(tile.sub);
+            const sub = key === "saved" && waiting
+              ? t("homeSavedSub").replace("{n}", String(waiting))
+              : key === "incentives" && est && helper.dashboard
+                ? t("homeIncentivesEst").replace("{a}", formatMoney(est.monthly, helper.dashboard.currency))
+                : t(tile.sub);
             return (
               <Pressable
                 key={key}

@@ -48,3 +48,6 @@
 - [ ] Team sign-up, badge printing and vault upload tried against the live back office and on a real Android phone (waits on: a real invitation from the admin and release 1.2.0)
 - [ ] Team members' vaults ("My Team") in the app (waits on: owner deciding whether it is needed beyond the own vault)
 
+- [x] Estimated incentives for Facilitators and Ambassadors (registered clumps times BST's rate, direct and supervision), with the Estimate mark and the approval and payment notes; helper pages refresh by themselves; approved clumps on each person's row (app version 1.2.1)
+- [ ] Release 1.2.1: run the Android build on GitHub and enter the new version in Admin → BST Field App → App releases (waits on: owner)
+- [ ] Estimates and automatic refresh tried with a real Facilitator or Ambassador account on a phone (waits on: release 1.2.1)
