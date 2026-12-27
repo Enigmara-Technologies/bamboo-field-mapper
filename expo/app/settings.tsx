@@ -1,13 +1,14 @@
 import { Stack, useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
+import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ConfirmDelete } from "@/components/field/ConfirmDelete";
 import { FarmerSheet } from "@/components/field/FarmerSheet";
 import { Text } from "@/components/ui/Text";
 import { useToast } from "@/components/ui/Toast";
+import { APP_VERSION } from "@/lib/field/appVersion";
 import { waitingPlots } from "@/lib/field/areas";
 import { groupFarmerId, sentRecords, waitingToSend } from "@/lib/field/rules";
 import { activeFarmer, deleteRecords, updateSettings, useField } from "@/lib/field/store";
@@ -87,6 +88,16 @@ export default function SettingsScreen() {
 
         <Pressable
           accessibilityRole="button"
+          onPress={() => Linking.openURL("https://www.bamboosynergytec.com/dashboard").catch(() => toast.show({ message: t("linkFailed") }))}
+          className="mt-item min-h-[56px] flex-row items-center gap-item rounded-card bg-card px-inset active:bg-secondary"
+        >
+          <SymbolView {...symbolProps("safari")} size={22} tintColor={c.foreground} />
+          <Text className="flex-1 text-[17px] text-foreground">{t("homeDashboard")}</Text>
+          <SymbolView {...symbolProps("chevron.right")} size={18} tintColor={c.mutedForeground} />
+        </Pressable>
+
+        <Pressable
+          accessibilityRole="button"
           onPress={() => router.push("/offline-map")}
           className="mt-item min-h-[56px] flex-row items-center gap-item rounded-card bg-card px-inset active:bg-secondary"
         >
@@ -121,6 +132,7 @@ export default function SettingsScreen() {
         </Pressable>
 
         <Text className="mt-pause text-center text-[13px] font-bold tracking-[2px] text-muted-foreground">BAMBOO SYNERGY TECHNOLOGY</Text>
+        <Text className="mt-inline text-center text-[13px] text-muted-foreground">{t("appVersion").replace("{v}", APP_VERSION)}</Text>
       </ScrollView>
       <FarmerSheet
         open={farmerOpen}

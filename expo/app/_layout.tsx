@@ -19,6 +19,8 @@ import { ExpandHost } from "../components/ui/ExpandCard";
 import { ReduceMotionSync, useEntranceReady } from "../lib/motion";
 import { navigationThemes, useAppColorScheme } from "../lib/theme";
 import { SyncPanel } from "../components/field/SyncPanel";
+import { TermsGate } from "../components/field/TermsGate";
+import { UpdateNotice } from "../components/field/UpdateNotice";
 import { ToastHost } from "../components/ui/Toast";
 import { initHelper } from "../lib/field/helperSession";
 import { initStore } from "../lib/field/store";
@@ -109,6 +111,7 @@ export default function RootLayout() {
                     }}
                   >
                     <Stack.Screen name="index" />
+                    <Stack.Screen name="walk" />
                     <Stack.Screen name="saved" options={{ headerShown: true }} />
                     <Stack.Screen name="settings" options={{ headerShown: true }} />
                     <Stack.Screen name="offline-map" options={{ headerShown: true }} />
@@ -122,6 +125,8 @@ export default function RootLayout() {
                   </Stack>
                 </ExpandHost>
                 <SyncPanel />
+                <UpdateNotice />
+                <TermsGate />
                 <ToastHost />
               </ThemeProvider>
             </LovableSimulatorGuard>

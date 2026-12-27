@@ -6,6 +6,7 @@ import { tr } from "../i18n";
 import { chime, ring } from "./alarm";
 import { plotAnswer, waitingPlots } from "./areas";
 import { linkAnswer, NETWORK_FRESH_MS, parseNetwork } from "./network";
+import { checkApp } from "./appCheck";
 import { fn, PUBLIC_KEY } from "./server";
 import { connectionStep, rejectReason, waitingToSend, type GridUpdate } from "./rules";
 import { applyGrid, dropPlot, getState, gridCursor, patchFarmer, patchPlot, patchRecord } from "./store";
@@ -273,10 +274,12 @@ export async function runSync(force = false): Promise<void> {
   try {
     // First what others registered, so the phone blocks those cells as early as it can.
     const pulled = await pullGrid(farmerId);
+    // The newest app, the person's role and whether the terms changed: a few bytes, asked without waiting.
+    if (pulled !== "offline") void checkApp(farmerId);
     if (pulled === "ok") {
       await pushLinks();
       const me = getState().settings.farmers.find((f) => f.id === farmerId);
-      if (me && me.role && me.role !== "farmer" && Date.now() - (me.network?.at ?? 0) > NETWORK_FRESH_MS) await pullNetwork(farmerId);
+      if (me && (me.role === "facilitator" || me.role === "ambassador") && Date.now() - (me.network?.at ?? 0) > NETWORK_FRESH_MS) await pullNetwork(farmerId);
     }
     const waiting = waitingToSend(getState().records);
     // "Online" means BST's server answered: only then is there anything to send to.

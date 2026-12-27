@@ -32,3 +32,10 @@
 - [x] Signed-in pages for Facilitators and Ambassadors: codes with QR, people, incentives, Facilitators
 - [ ] Registration and helper sign-in tried against the live back office (waits on: a working invite code and a helper account from the owner)
 - [ ] Code scanner, profile photo from the camera and protected sign-in storage checked on a real phone (waits on: a new iPhone/Android build and install)
+- [x] One app for every role: own home for Facilitators, Ambassadors and platform users; platform users get no land tools
+- [x] Notice for a newer app version with its changes; "what is new" once after an update
+- [x] Updated terms must be read and agreed to before the app can be used
+- [ ] Back office side: `field-app` and `field-terms` functions, admin App releases and Terms tabs, download page (waits on: user pasting `bst-field-app-roles-request.md` from Files into the "Bamboo Synergy Technologies" project)
+- [ ] Download and install of an update checked on a real Android phone (waits on: a published release and an Android build)
+- [ ] Sign-up of platform users inside the app (waits on: owner deciding whether they sign up in the app or stay on the website)
+

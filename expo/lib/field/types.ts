@@ -55,7 +55,8 @@ export interface Helper {
   role: "facilitator" | "ambassador";
 }
 
-export type Role = "farmer" | "facilitator" | "ambassador";
+/** "user": someone with a BST account who is not a farmer, facilitator or ambassador. */
+export type Role = "user" | "farmer" | "facilitator" | "ambassador";
 
 /** One farmer in a facilitator's network, as the server counts them. */
 export interface NetworkFarmer {
@@ -120,6 +121,8 @@ export interface Farmer {
   /** What this person is at BST, as the server last said. */
   role?: Role;
   network?: Network;
+  /** The version of the terms the back office says this person has not agreed to yet. They cannot use the app until they have. */
+  termsDue?: string | null;
 }
 
 /** A plot: an outline the farmer drew, filled by the app with bamboo at the planting distance. One file on the phone each. */

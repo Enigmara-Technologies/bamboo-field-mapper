@@ -5,7 +5,7 @@ import { SendBar, SyncLine } from "@/app/saved";
 import { Text } from "@/components/ui/Text";
 import { waitingPlots } from "@/lib/field/areas";
 import { waitingToSend } from "@/lib/field/rules";
-import { useField } from "@/lib/field/store";
+import { activeFarmer, useField } from "@/lib/field/store";
 import { closeSyncPanel, later, sendNow, useSync } from "@/lib/field/sync";
 import { useT } from "@/lib/i18n";
 import { symbolProps } from "@/lib/symbols";
@@ -22,9 +22,11 @@ export function SyncPanel() {
   const t = useT();
   const c = useThemeColors();
   const { ask, watching, progress, result } = useSync();
-  const { records, areas } = useField();
+  const field = useField();
+  const { records, areas } = field;
   const waiting = waitingToSend(records).length + waitingPlots(areas).length;
-  const open = ask || watching;
+  // While the terms are waiting to be agreed to, they come first: the question to send waits behind them.
+  const open = (ask || watching) && !activeFarmer(field)?.termsDue;
 
   return (
     <Modal visible={open} transparent animationType="fade" onRequestClose={ask ? later : closeSyncPanel}>

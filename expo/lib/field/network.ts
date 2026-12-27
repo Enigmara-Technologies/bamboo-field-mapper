@@ -25,7 +25,7 @@ export function helperProblem(rawId: string, farmerId: string): "invalid" | "sel
  */
 export function needsHelper(farmer: Pick<Farmer, "id" | "helper" | "role">, helpers: Helper[]): boolean {
   if (farmer.helper) return false;
-  if (farmer.role === "facilitator" || farmer.role === "ambassador") return false;
+  if (farmer.role === "facilitator" || farmer.role === "ambassador" || farmer.role === "user") return false;
   return !helpers.some((h) => h.id === farmer.id);
 }
 
@@ -48,7 +48,7 @@ export function findHelpers(list: Helper[], query: string, farmerId = ""): Helpe
 export function farmerLink(value: unknown): { role: Role; helper?: { id: string; name: string } | null } | null {
   if (!value || typeof value !== "object") return null;
   const v = value as { role?: unknown; facilitator?: unknown };
-  const role: Role = v.role === "facilitator" || v.role === "ambassador" ? v.role : "farmer";
+  const role: Role = v.role === "facilitator" || v.role === "ambassador" || v.role === "user" ? v.role : "farmer";
   if (!("facilitator" in v)) return { role };
   return { role, helper: v.facilitator === null ? null : (person(v.facilitator) ?? undefined) };
 }

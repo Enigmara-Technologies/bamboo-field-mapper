@@ -1,0 +1,121 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  agreeAnswer, agreeBody, canAgree, compareVersions, homeTiles, mayRecordLand, opensOnWalk, parseAccount, parseApp, parseTerms, termsDueFor,
+  UPDATE_SNOOZE_MS, updateDue, whatsNewDue, type TermsDoc,
+} from "./release";
+
+const app = { version: "1.2.0", url: "https://www.bamboosynergytec.com/app/bst-field.apk", notes: { en: ["Faster maps"], fil: ["Mas mabilis na mapa"] } };
+
+describe("a newer app", () => {
+  test("versions are compared number by number, not as text", () => {
+    expect(compareVersions("1.10.0", "1.9.9")).toBeGreaterThan(0);
+    expect(compareVersions("1.2", "1.2.0")).toBe(0);
+    expect(compareVersions("1.1.9", "1.2.0")).toBeLessThan(0);
+    expect(compareVersions("soon", "1.0.0")).toBe(0);
+  });
+
+  test("the person is told only when the back office offers a newer app than the one installed", () => {
+    expect(updateDue(app, "1.1.0", null, 0)).toBe(true);
+    expect(updateDue(app, "1.2.0", null, 0)).toBe(false);
+    expect(updateDue(app, "1.3.0", null, 0)).toBe(false);
+    expect(updateDue(null, "1.1.0", null, 0)).toBe(false);
+  });
+
+  test("'later' keeps it quiet for a day, and only for that version", () => {
+    const at = 1_000_000;
+    expect(updateDue(app, "1.1.0", { version: "1.2.0", at }, at + UPDATE_SNOOZE_MS - 1)).toBe(false);
+    expect(updateDue(app, "1.1.0", { version: "1.2.0", at }, at + UPDATE_SNOOZE_MS)).toBe(true);
+    expect(updateDue(app, "1.1.0", { version: "1.1.5", at }, at + 1)).toBe(true);
+  });
+
+  test("a download address that is not https, or no version, is not offered", () => {
+    expect(parseApp({ ...app, url: "http://example.com/a.apk" })).toBeNull();
+    expect(parseApp({ ...app, version: "new" })).toBeNull();
+    expect(parseApp(null)).toBeNull();
+  });
+
+  test("changes come in both languages; a missing language shows the other", () => {
+    expect(parseApp({ ...app, notes: { en: "- One\n- Two\n" } })?.notes).toEqual({ en: ["One", "Two"], fil: ["One", "Two"] });
+    expect(parseApp(app)).toEqual(app);
+  });
+
+  test("'what is new' shows once after an update, never on a fresh install", () => {
+    expect(whatsNewDue(undefined, "1.1.0", false)).toBe(false);
+    expect(whatsNewDue(undefined, "1.1.0", true)).toBe(true);
+    expect(whatsNewDue("1.0.0", "1.1.0", true)).toBe(true);
+    expect(whatsNewDue("1.1.0", "1.1.0", true)).toBe(false);
+  });
+});
+
+describe("updated terms", () => {
+  const body = {
+    ok: true, farmerId: "AAAA1111", accepted: false, termsVersion: "2026-03", operator: "BST",
+    terms: { en: "New terms", fil: "Bagong tuntunin" },
+    decisions: [{ id: "terms", required: true, en: "I agree", fil: "Sumasang-ayon ako" }, { id: "news", required: false, en: "Send me news", fil: "Padalhan ako ng balita" }],
+  };
+  const doc = parseTerms(body, "AAAA1111") as TermsDoc;
+
+  test("a person the back office says has not agreed is held; one who has agreed is not", () => {
+    expect(termsDueFor(parseAccount({ farmerId: "AAAA1111", role: "farmer", terms: { version: "2026-03", accepted: false } }, "AAAA1111"))).toBe("2026-03");
+    expect(termsDueFor(parseAccount({ farmerId: "AAAA1111", role: "farmer", terms: { version: "2026-03", accepted: true } }, "AAAA1111"))).toBeNull();
+    // The back office said nothing about terms: nothing changes on the phone.
+    expect(termsDueFor(parseAccount({ farmerId: "AAAA1111", role: "farmer" }, "AAAA1111"))).toBeUndefined();
+  });
+
+  test("an answer about someone else is ignored", () => {
+    expect(parseAccount({ farmerId: "BBBB2222", role: "farmer", terms: { version: "2026-03", accepted: false } }, "AAAA1111")).toBeNull();
+    expect(parseTerms(body, "BBBB2222")).toBeNull();
+  });
+
+  test("the terms are shown only with text to read and a box that must be ticked", () => {
+    expect(doc.version).toBe("2026-03");
+    expect(parseTerms({ ...body, terms: {} }, "AAAA1111")).toBeNull();
+    expect(parseTerms({ ...body, decisions: [body.decisions[1]] }, "AAAA1111")).toBeNull();
+    expect(parseTerms({ ...body, accepted: true }, "AAAA1111")).toBe("accepted");
+  });
+
+  test("agreeing needs every required box; optional ones may stay empty", () => {
+    expect(canAgree(doc, [])).toBe(false);
+    expect(canAgree(doc, ["news"])).toBe(false);
+    expect(canAgree(doc, ["terms"])).toBe(true);
+  });
+
+  test("the agreement names the person, the version and only boxes the back office asked about", () => {
+    const sent = agreeBody({ farmerId: "AAAA1111", doc, ticked: ["terms", "made-up"], locale: "fil", requestId: "r1", clientTime: "t", appVersion: "1.1.0" });
+    expect(sent).toEqual({ farmerId: "AAAA1111", termsVersion: "2026-03", consents: ["terms"], locale: "fil", requestId: "r1", clientTime: "t", appVersion: "1.1.0" });
+  });
+
+  test("it counts only when the back office confirms this person and this version", () => {
+    expect(agreeAnswer({ ok: true, farmerId: "AAAA1111", termsVersion: "2026-03" }, "AAAA1111", "2026-03")).toBe(true);
+    expect(agreeAnswer({ ok: true, farmerId: "AAAA1111", termsVersion: "2026-02" }, "AAAA1111", "2026-03")).toBe(false);
+    expect(agreeAnswer({ ok: true, farmerId: "BBBB2222", termsVersion: "2026-03" }, "AAAA1111", "2026-03")).toBe(false);
+    expect(agreeAnswer({ ok: false }, "AAAA1111", "2026-03")).toBe(false);
+  });
+});
+
+describe("one app for every role", () => {
+  test("farmers, and people whose role is not known yet, open on the walk screen", () => {
+    expect(opensOnWalk("farmer")).toBe(true);
+    expect(opensOnWalk(undefined)).toBe(true);
+    expect(opensOnWalk("user")).toBe(false);
+    expect(opensOnWalk("facilitator")).toBe(false);
+  });
+
+  test("only Ambassadors see their Facilitators; platform users see no helper pages", () => {
+    expect(homeTiles("ambassador")).toContain("facilitators");
+    expect(homeTiles("facilitator")).not.toContain("facilitators");
+    expect(homeTiles("facilitator")).toContain("codes");
+    expect(homeTiles("user")).not.toContain("codes");
+    expect(homeTiles("user")).not.toContain("incentives");
+  });
+
+  test("farmers, Facilitators and Ambassadors can record bamboo land; other BST members cannot", () => {
+    for (const role of ["facilitator", "ambassador"] as const) expect(homeTiles(role)).toContain("land");
+    expect(homeTiles("user")).toEqual(["dashboard"]);
+    expect(mayRecordLand("user")).toBe(false);
+    expect(mayRecordLand("farmer")).toBe(true);
+    expect(mayRecordLand("facilitator")).toBe(true);
+    expect(mayRecordLand(undefined)).toBe(true);
+  });
+});

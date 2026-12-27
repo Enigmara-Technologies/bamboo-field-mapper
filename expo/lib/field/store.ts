@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useSyncExternalStore } from "react";
 
+import { APP_VERSION } from "./appVersion";
 import { nextPlotNumber } from "./areas";
 import { helperSignOut } from "./helperSession";
 import { farmerLink } from "./network";
@@ -9,6 +10,7 @@ import {
   DEFAULT_CURRENCY, DEFAULT_MIN_SPACING_M, DEFAULT_PAYMENT_MONTHS, farmerStats, helperList, mergeGrid, newId, PLANT_RES,
   validCurrency, validMonths, validRate, validSpacing, type GridUpdate,
 } from "./rules";
+import { mayRecordLand, type AppInfo } from "./release";
 import type { AreaRecord, Farmer, FieldRecord, Helper, RecordKind, SharedGrid } from "./types";
 
 export type Language = "en" | "fil";
@@ -22,6 +24,12 @@ export interface Settings {
   activeSince: number | null;
   /** Someone picked the language on this phone. Until then the registration screens open in Filipino. */
   languageChosen?: boolean;
+  /** The app version "what is new" was last shown for. */
+  seenVersion?: string;
+  /** The newest app the back office offers, as last heard. */
+  appInfo?: AppInfo | null;
+  /** The person said "later" to this version at this time. */
+  updateSnooze?: { version: string; at: number } | null;
 }
 
 interface State {
@@ -108,14 +116,21 @@ let starting: Promise<void> | null = null;
 export function initStore(): Promise<void> {
   starting ??= (async () => {
     let settings = state.settings;
+    let fresh = false;
     try {
       const raw = await AsyncStorage.getItem(SETTINGS_KEY);
       if (raw) settings = { ...settings, ...JSON.parse(raw) };
+      // A phone the app was just installed on has nothing new to be told about.
+      else fresh = true;
     } catch {
       // Defaults stand.
     }
     if (!Array.isArray(settings.farmers)) settings.farmers = [];
     let changed = false;
+    if (fresh) {
+      settings = { ...settings, seenVersion: APP_VERSION };
+      changed = true;
+    }
     // A Farmer ID typed into an earlier version of the app stays signed in.
     if (settings.farmerId && !settings.farmers.some((f) => f.id === settings.farmerId)) {
       settings = { ...settings, farmers: [...settings.farmers, { id: settings.farmerId, name: "", addedAt: Date.now() }], activeSince: Date.now() };
@@ -175,7 +190,8 @@ export async function applyGrid(update: GridUpdate, farmerId = "") {
   const patch: Partial<Farmer> = { stats };
   const link = farmerLink(update.farmer);
   if (link) {
-    patch.role = link.role;
+    // "Not a farmer" comes from the app check; the cell list may not know it and must not undo it.
+    if (!(link.role === "farmer" && known.role === "user")) patch.role = link.role;
     // The server's link is the one that counts. A choice made on this phone that has not gone up yet is kept until it has.
     if (link.helper !== undefined && !(known.helper && !known.helperSent)) {
       patch.helper = link.helper;
@@ -286,6 +302,8 @@ export async function addRecord(input: NewRecord): Promise<FieldRecord> {
   const farmerId = state.settings.farmerId;
   // Every record must belong to a farmer: nothing is recorded while nobody is signed in.
   if (!farmerId) throw new Error("no_farmer");
+  // Land is recorded by farmers, Facilitators and Ambassadors only.
+  if (!mayRecordLand(activeFarmer()?.role)) throw new Error("not_allowed");
   const id = newId();
   const rec: FieldRecord = { ...rest, id, farmerId, resolution: PLANT_RES, createdAt: Date.now(), sync: "waiting", attempts: 0 };
   if (media) {
@@ -330,6 +348,8 @@ export interface PlotInput {
 export async function savePlot(input: PlotInput): Promise<AreaRecord> {
   const farmerId = state.settings.farmerId;
   if (!farmerId) throw new Error("no_farmer");
+  // Land is recorded by farmers, Facilitators and Ambassadors only.
+  if (!mayRecordLand(activeFarmer()?.role)) throw new Error("not_allowed");
   const { id, ...rest } = input;
   const current = id ? state.areas.find((a) => a.id === id && a.farmerId === farmerId) : undefined;
   const now = Date.now();
