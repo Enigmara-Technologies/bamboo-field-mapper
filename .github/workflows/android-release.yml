@@ -109,12 +109,13 @@ jobs:
           if [ "$GOT" != "$WANT" ]; then
             echo "::error::Signed with the wrong key ($GOT). Expected the key in expo/release-cert.sha256. Nothing was published."; exit 1
           fi
-          BADGE=$("$TOOLS/aapt2" dump badging "$OUT" | head -n 1)
+          BADGING=$("$TOOLS/aapt2" dump badging "$OUT")
+          BADGE=$(printf '%s\n' "$BADGING" | sed -n 1p)
           echo "$BADGE"
           echo "$BADGE" | grep -q "name='${{ steps.v.outputs.package }}'" || { echo "::error::Wrong package name."; exit 1; }
           echo "$BADGE" | grep -q "versionCode='${{ steps.v.outputs.code }}'" || { echo "::error::Wrong versionCode."; exit 1; }
           echo "$BADGE" | grep -q "versionName='${{ steps.v.outputs.version }}'" || { echo "::error::Wrong version name."; exit 1; }
-          if "$TOOLS/aapt2" dump badging "$OUT" | grep -q "application-debuggable"; then
+          if printf '%s\n' "$BADGING" | grep "application-debuggable" > /dev/null; then
             echo "::error::This is a testing build, not a release."; exit 1
           fi
           cp "$OUT" "$RUNNER_TEMP/bst-field.apk"
