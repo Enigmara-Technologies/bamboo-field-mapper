@@ -39,3 +39,5 @@
 - [ ] Download and install of an update checked on a real Android phone (waits on: a published release and an Android build)
 - [ ] Sign-up of platform users inside the app (waits on: owner deciding whether they sign up in the app or stay on the website)
 
+- [x] Self-distribution: automatic signed Android build on GitHub, permanent signing key, version code rule, release guide
+- [ ] First GitHub release: connect the project to the public GitHub repository, add the four signing secrets, run the build (waits on: owner; the build has not run on GitHub yet)

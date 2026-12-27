@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   agreeAnswer, agreeBody, canAgree, compareVersions, homeTiles, mayRecordLand, opensOnWalk, parseAccount, parseApp, parseTerms, termsDueFor,
-  UPDATE_SNOOZE_MS, updateDue, whatsNewDue, type TermsDoc,
+  UPDATE_SNOOZE_MS, updateDue, versionCodeFor, whatsNewDue, type TermsDoc,
 } from "./release";
 
 const app = { version: "1.2.0", url: "https://www.bamboosynergytec.com/app/bst-field.apk", notes: { en: ["Faster maps"], fil: ["Mas mabilis na mapa"] } };
@@ -117,5 +117,24 @@ describe("one app for every role", () => {
     expect(mayRecordLand("farmer")).toBe(true);
     expect(mayRecordLand("facilitator")).toBe(true);
     expect(mayRecordLand(undefined)).toBe(true);
+  });
+});
+
+describe("the Android release", () => {
+  const cfg = (require("../../app.json") as { expo: { version: string; android: { versionCode: number; package: string } } }).expo;
+
+  test("the version code rises with every version", () => {
+    expect(versionCodeFor("1.1.0")).toBe(10100);
+    expect(versionCodeFor("1.2.0")).toBeGreaterThan(versionCodeFor("1.1.9"));
+    expect(versionCodeFor("2.0.0")).toBeGreaterThan(versionCodeFor("1.99.99"));
+  });
+
+  test("the app is released with three numbers and a version code that is high enough", () => {
+    expect(cfg.version).toMatch(/^\d{1,2}\.\d{1,2}\.\d{1,2}$/);
+    expect(cfg.android.versionCode).toBeGreaterThanOrEqual(versionCodeFor(cfg.version));
+  });
+
+  test("the app keeps its package name, or phones would install it as a second app", () => {
+    expect(cfg.android.package).toBe("app.pacb44ef1b9eb4e74aec29144de6cf9b2");
   });
 });

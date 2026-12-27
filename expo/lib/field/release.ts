@@ -173,3 +173,12 @@ export function mayRecordLand(role: Role | undefined): boolean {
 export function opensOnWalk(role: Role | undefined): boolean {
   return role == null || role === "farmer";
 }
+
+/**
+ * The lowest Android versionCode a version may be released with: 1.2.3 gives 10203. A phone installs an update
+ * only when this number did not go down, so it must rise with the version.
+ */
+export function versionCodeFor(version: string): number {
+  const [a = 0, b = 0, c = 0] = parts(version);
+  return a * 10000 + b * 100 + c;
+}

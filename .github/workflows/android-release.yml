@@ -1,0 +1,133 @@
+# Builds the BST Field Android app, signs it with BST's own key and publishes it as a GitHub release.
+# Start it by hand: Actions > "BST Field Android release" > Run workflow.
+# The version comes from expo/app.json. A version that was already released is never replaced.
+name: BST Field Android release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: expo
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the signing key is set
+        run: |
+          for name in ANDROID_KEYSTORE ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS; do
+            if [ -z "${!name}" ]; then
+              echo "::error::The repository secret $name is missing. Add it under Settings > Secrets and variables > Actions."
+              exit 1
+            fi
+          done
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Read the version
+        id: v
+        run: |
+          VERSION=$(node -p "require('./app.json').expo.version")
+          CODE=$(node -p "require('./app.json').expo.android.versionCode")
+          PACKAGE=$(node -p "require('./app.json').expo.android.package")
+          if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::The version in expo/app.json must look like 1.2.0, found: $VERSION"; exit 1
+          fi
+          MIN=$(node -e "const [a,b,c]=process.argv[1].split('.').map(Number);console.log(a*10000+b*100+c)" "$VERSION")
+          if ! [ "$CODE" -ge "$MIN" ] 2>/dev/null; then
+            echo "::error::android.versionCode in expo/app.json is $CODE but must be at least $MIN for version $VERSION. Phones refuse an update with a lower number."; exit 1
+          fi
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "::error::Version $VERSION is already released. Raise the version in expo/app.json first; a released file is never replaced."; exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "package=$PACKAGE" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Install
+        run: bun install --frozen-lockfile
+
+      - name: Tests
+        run: bun test
+
+      - name: Create the Android project
+        run: bunx expo prebuild --platform android --clean --no-install
+
+      - name: Build
+        working-directory: expo/android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=armeabi-v7a,arm64-v8a
+
+      - name: Sign with BST's key
+        id: sign
+        run: |
+          TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          BUILT=android/app/build/outputs/apk/release/app-release.apk
+          OUT="$RUNNER_TEMP/bst-field-${{ steps.v.outputs.version }}.apk"
+          KS="$RUNNER_TEMP/release.keystore"
+          echo "$ANDROID_KEYSTORE" | base64 --decode > "$KS"
+          export KEY_PASS="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+          "$TOOLS/zipalign" -f -p 4 "$BUILT" "$RUNNER_TEMP/aligned.apk"
+          "$TOOLS/apksigner" sign --ks "$KS" --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:KEY_PASS \
+            --out "$OUT" "$RUNNER_TEMP/aligned.apk"
+          rm -f "$KS"
+
+          # The file must carry BST's one permanent key, or phones would refuse it as an update.
+          WANT=$(tr -d ' :\n' < release-cert.sha256 | tr 'A-F' 'a-f')
+          GOT=$("$TOOLS/apksigner" verify --print-certs "$OUT" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          if [ "$GOT" != "$WANT" ]; then
+            echo "::error::Signed with the wrong key ($GOT). Expected the key in expo/release-cert.sha256. Nothing was published."; exit 1
+          fi
+          BADGE=$("$TOOLS/aapt2" dump badging "$OUT" | head -n 1)
+          echo "$BADGE"
+          echo "$BADGE" | grep -q "name='${{ steps.v.outputs.package }}'" || { echo "::error::Wrong package name."; exit 1; }
+          echo "$BADGE" | grep -q "versionCode='${{ steps.v.outputs.code }}'" || { echo "::error::Wrong versionCode."; exit 1; }
+          echo "$BADGE" | grep -q "versionName='${{ steps.v.outputs.version }}'" || { echo "::error::Wrong version name."; exit 1; }
+          if "$TOOLS/aapt2" dump badging "$OUT" | grep -q "application-debuggable"; then
+            echo "::error::This is a testing build, not a release."; exit 1
+          fi
+          cp "$OUT" "$RUNNER_TEMP/bst-field.apk"
+          echo "sha=$(sha256sum "$OUT" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "size=$(du -m "$OUT" | cut -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Publish the release
+        run: |
+          V="${{ steps.v.outputs.version }}"
+          LINK="https://github.com/${{ github.repository }}/releases/download/v$V/bst-field-$V.apk"
+          {
+            echo "BST Field $V for Android (${{ steps.sign.outputs.size }} MB)."
+            echo
+            echo "Download address for the BST back office (Admin > BST Field App > App releases):"
+            echo "$LINK"
+            echo
+            echo "versionCode ${{ steps.v.outputs.code }} · SHA-256 ${{ steps.sign.outputs.sha }}"
+          } > "$RUNNER_TEMP/notes.md"
+          gh release create "v$V" "$RUNNER_TEMP/bst-field-$V.apk" "$RUNNER_TEMP/bst-field.apk" \
+            --title "BST Field $V" --notes-file "$RUNNER_TEMP/notes.md" --target "${{ github.sha }}"
+          echo "### BST Field $V is published" >> "$GITHUB_STEP_SUMMARY"
+          echo "Paste this address into the BST back office: $LINK" >> "$GITHUB_STEP_SUMMARY"
