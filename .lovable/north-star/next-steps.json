@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "run_id": "01a2c614-5700-75f9-b8fd-1b79279d2f1b",
+  "refreshed_at": "2026-12-30T08:33:42.649235975Z",
+  "nudged_at": "2026-12-30T08:30:18.877Z",
+  "title": "Next steps to get bamboo planted on farmers' land",
+  "period": "Dec 23 to Dec 30, 2026",
+  "window": {
+    "from": "2026-12-23",
+    "to": "2026-12-30",
+    "visits": 0
+  },
+  "reports": [],
+  "steps": [
+    {
+      "id": "back-office-receives-spots",
+      "lane": "required",
+      "title": "Set up spot receiving in the Bamboo Synergy Technologies back office",
+      "status": "open",
+      "problem": "Spots farmers mark may not reach the BST server yet",
+      "cause": "The likely cause is the back office has no place to receive spots and plots yet, so the phone shows \"The server is not ready to receive yet\" and keeps them.",
+      "kind": "change",
+      "source": "code",
+      "target": {
+        "metric": "Planting cells that reach the server each week",
+        "window_days": 14
+      },
+      "cta": "Set up spot receiving",
+      "change": "Add the receiving points for spots, plots and the shared cell list in the BST back office project.",
+      "message": "Help me make sure the Bamboo Synergy Technologies back office receives the spots and plots farmers send from BST Field. The roadmap still lists the receiving points as waiting on me. Tell me exactly what to paste into that project and how to check it works. Step back-office-receives-spots in .lovable/north-star/next-steps.json.",
+      "context": "Roadmap items still open: field-intake with 409 answers, field-grid, field-area, field-link and field-network in the separate Bamboo Synergy Technologies project, each waiting on the user pasting a request file into that project. The phone marks a record sent only when the server echoes its id, and shows serverNotReady on a 404. This run could not read the other project, so whether those functions are live is unknown: check first. The project memory says this project stays separate from that one."
+    },
+    {
+      "id": "release-android-1-3-0",
+      "lane": "launch",
+      "title": "Publish BST Field 1.3.0 for Android on GitHub",
+      "status": "open",
+      "problem": "Farmers can't install the newest BST Field on their phones yet",
+      "cause": "Version 1.3.0, with the two ways in and the main menu, waits for its Android build, so farmers have no signed app to install.",
+      "kind": "change",
+      "source": "code",
+      "target": {
+        "metric": "Planting cells that reach the server each week",
+        "window_days": 30
+      },
+      "cta": "Publish BST Field 1.3.0",
+      "change": "Run the Android release build on GitHub and add 1.3.0 under App releases, so farmers can install it.",
+      "message": "Walk me through publishing BST Field 1.3.0 for Android: connecting GitHub if needed, the signing secrets, running the release build and entering the version under App releases in the back office. Step release-android-1-3-0 in .lovable/north-star/next-steps.json.",
+      "context": "Roadmap: first GitHub release and release 1.3.0 both wait on the owner. The workflow BST Field Android release (started by hand) needs four signing secrets and refuses a version already released. expo/app.json is at 1.3.0. Farmers must never get the Try on Android test file. Google Play is ruled out: BST distributes the app itself."
+    },
+    {
+      "id": "field-walk-on-real-phone",
+      "lane": "launch",
+      "title": "Mark and send a few spots on a real Android phone in a field",
+      "status": "open",
+      "problem": "Nobody has yet marked and sent spots on a real phone in a field",
+      "cause": "GPS accuracy, the grid, saving after a restart and sending are only checked in code, so a fault a farmer would meet first is still unseen.",
+      "kind": "change",
+      "source": "code",
+      "target": {
+        "metric": "Planting cells that reach the server each week",
+        "window_days": 14
+      },
+      "cta": "Plan a field test",
+      "change": "Walk one field with the installed app: mark spots, restart the phone, then send them once online.",
+      "message": "Give me a short checklist to test BST Field on a real Android phone in a field: sign in, mark spots and a plot, restart the phone, come back online and send. I'll report what failed. Step field-walk-on-real-phone in .lovable/north-star/next-steps.json.",
+      "context": "Roadmap items still open: GPS precision, camera, files surviving restart, grid, top bar, satellite map, plot drawing and update download, all waiting on a real phone install. Do this after release-android-1-3-0. Fix what the user reports in the expo/ app."
+    },
+    {
+      "id": "check-app-for-bugs",
+      "lane": "launch",
+      "title": "Check the app for bugs",
+      "status": "open",
+      "problem": "BST Field hasn't had a bug check yet",
+      "cause": "No check has run so far. A check looks through the app and lists what is broken, so you can pick what to fix.",
+      "kind": "change",
+      "source": "qa-review",
+      "cta": "Check the app for bugs",
+      "change": "Run a bug check over the whole app, then pick from its list what farmers would meet first.",
+      "message": "Check my app for bugs and show me the list, so I can pick what to fix. Step check-app-for-bugs in .lovable/north-star/next-steps.json.",
+      "context": "Lovable's monitoring status says the QA review never ran and is due; 308 files in the project. The check-for-bugs skill does it."
+    }
+  ]
+}
