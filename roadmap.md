@@ -4,30 +4,30 @@
 - [x] Sync queue on the phone (retries, marks sent only on server confirmation, never deletes unsynced data)
 - [x] Farmer ID entered once in Settings, works offline
 - [x] Language switcher: English and Filipino, more can be added in expo/lib/i18n.ts
-- [ ] Receiving point `field-intake` in the "Bamboo Synergy Technologies" project (waits on: user pasting the request from Files into that project; it cannot be changed from here)
+- [x] Receiving point `field-intake` in the "Bamboo Synergy Technologies" project (live in the back office, checked 2026-12-31)
 - [ ] Check on a real iPhone and Android phone: GPS precision, camera, files surviving restart, h3 grid (waits on: device install)
 - [x] Custom app icon and startup screen with sign-in
 - [ ] Filipino wording reviewed by a native speaker
 - [x] Cells registered by other farmers are blocked; list downloaded and kept on the phone
 - [x] Planting distance (5.5 m default, taken from the server when it sends one) enforced between cell centres
 - [x] Satellite count on Android (local module `bst-gnss`)
-- [ ] Server side of the shared list: `field-grid` function and 409 answers in `field-intake` (waits on: user pasting the updated request from Files into the "Bamboo Synergy Technologies" project)
+- [x] Server side of the shared list: `field-grid` function and 409 answers in `field-intake` (live in the back office, checked 2026-12-31)
 - [ ] First Android build with the satellite counter: not compiled yet (waits on: Android build/install)
 - [x] Bamboo points on resolution 15
 - [x] Top bar always fits the screen
 - [x] Shared phones: farmers sign in and out, records belong to the signed-in farmer and are sent under their ID
 - [x] Earnings display at the bottom of the walk screen with details and disclaimer
-- [ ] Server side of farmers, payment rate and spot approval (waits on: user pasting the updated request from Files into the "Bamboo Synergy Technologies" project)
+- [x] Server side of farmers, payment rate and spot approval (live in the back office, checked 2026-12-31)
 - [ ] Top bar checked on a real Android phone (waits on: Android build/install)
 - [x] Sign-in with BST's 8-character user ID; name sent with records
 - [x] Alert when internet is back, sending on the farmer's tap, progress display
 - [ ] New icon, launch picture and alert sound checked on a real phone (waits on: iPhone/Android build and install)
-- [ ] Short IDs, registered-cells table with history, and both receiving points in the back office (waits on: user pasting the updated request from Files into the "Bamboo Synergy Technologies" project)
+- [x] Short IDs, registered-cells table with history, and both receiving points in the back office (live in the back office, checked 2026-12-31)
 - [x] Plots: draw an outline, clumps placed automatically, list, edit corners, delete, sent with the other records
-- [ ] Back office side of plots: `field-area` function, plot tables, admin Plots view and the farmer's "My bamboo land" (waits on: user pasting `bst-field-areas-request.md` from Files into the "Bamboo Synergy Technologies" project)
+- [x] Back office side of plots: `field-area` function, plot tables, admin Plots view and the farmer's "My bamboo land" (live in the back office, checked 2026-12-31)
 - [ ] Plot drawing on the satellite map and dragging a corner checked on a real phone (waits on: iPhone/Android build and install)
 - [x] Farmers name the facilitator or ambassador who helped them sign up (required); "My network" page for facilitators and ambassadors
-- [ ] Back office side of facilitators: links, admin reassignment of farmers and of facilitators' ambassadors, terms, incentive ledger, `field-link` and `field-network` (waits on: user pasting `bst-field-facilitators-request.md` from Files into the "Bamboo Synergy Technologies" project)
+- [x] Back office side of facilitators: links, admin reassignment of farmers and of facilitators' ambassadors, terms, incentive ledger, `field-link` and `field-network` (live in the back office, checked 2026-12-31)
 - [x] Joining with an invite code: code, details, photo, terms and consent, BST ID; assisted registration of many people
 - [x] Signed-in pages for Facilitators and Ambassadors: codes with QR, people, incentives, Facilitators
 - [ ] Registration and helper sign-in tried against the live back office (waits on: a working invite code and a helper account from the owner)
@@ -35,12 +35,12 @@
 - [x] One app for every role: own home for Facilitators, Ambassadors and platform users; platform users get no land tools
 - [x] Notice for a newer app version with its changes; "what is new" once after an update
 - [x] Updated terms must be read and agreed to before the app can be used
-- [ ] Back office side: `field-app` and `field-terms` functions, admin App releases and Terms tabs, download page (waits on: user pasting `bst-field-app-roles-request.md` from Files into the "Bamboo Synergy Technologies" project)
+- [x] Back office side: `field-app` and `field-terms` functions, admin App releases and Terms tabs, download page (live in the back office, checked 2026-12-31)
 - [ ] Download and install of an update checked on a real Android phone (waits on: a published release and an Android build)
 - [ ] Sign-up of platform users inside the app (waits on: owner deciding whether they sign up in the app or stay on the website)
 
 - [x] Self-distribution: automatic signed Android build on GitHub, permanent signing key, version code rule, release guide
-- [ ] First GitHub release: connect the project to the public GitHub repository, add the four signing secrets, run the build (waits on: owner; the build has not run on GitHub yet)
+- [x] First GitHub release: connect the project to the public GitHub repository, add the four signing secrets, run the build (1.2.0 published)
 - [x] Sign-up in the app for Facilitators and Ambassadors with BST's invitation link, and sign-in with email and password from the start screen
 - [x] Badge in the app (show, print, share as PDF) and file vault (list, open, add, photograph, delete)
 - [x] Facilitators and Ambassadors agree to BST's own terms in the app; farmers keep the Missouri operator's terms
