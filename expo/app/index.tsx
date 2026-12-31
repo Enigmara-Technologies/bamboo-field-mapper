@@ -1,3 +1,6 @@
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect } from "react";
+
 import { RoleHome } from "@/components/field/RoleHome";
 import { StartScreen } from "@/components/field/StartScreen";
 import { activeFarmer, useField } from "@/lib/field/store";
@@ -9,6 +12,13 @@ import { activeFarmer, useField } from "@/lib/field/store";
 export default function Home() {
   const field = useField();
   const me = activeFarmer(field);
-  if (!field.ready || !field.entered || !me) return <StartScreen />;
+  const router = useRouter();
+  const { invite } = useLocalSearchParams<{ invite?: string }>();
+  const inside = field.ready && field.entered && !!me;
+  useEffect(() => {
+    // An invite link opened while someone is signed in is not kept for the next person on this phone.
+    if (inside && invite) router.setParams({ invite: undefined });
+  }, [inside, invite, router]);
+  if (!inside) return <StartScreen />;
   return <RoleHome />;
 }

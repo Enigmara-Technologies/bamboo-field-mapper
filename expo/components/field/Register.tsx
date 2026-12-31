@@ -206,7 +206,7 @@ export function Register({ open, onClose, initialCode, assisted, onTeam }: Props
   };
   const leave = () => {
     onClose();
-    // Someone who registered on their own phone goes straight on to their land.
+    // Someone who registered on their own phone goes straight on to the main menu.
     if (step === "done" && done && !assisted) confirmStillMe();
   };
 
