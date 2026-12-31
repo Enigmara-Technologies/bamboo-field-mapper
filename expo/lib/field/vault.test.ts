@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { allowedFile, canUploadVault, formatSize, mayRemove, mergeFiles, parseFiles, vaultPath, vaultRow } from "./vault";
+import { allowedFile, canUploadVault, formatSize, leftToUpload, mayRemove, mergeFiles, parseFiles, vaultPath, vaultRow } from "./vault";
 
 const uid = "11111111-1111-4111-8111-111111111111";
 const other = "22222222-2222-4222-8222-222222222222";
@@ -54,5 +54,14 @@ describe("the file vault", () => {
     expect(formatSize(2048)).toBe("2 KB");
     expect(formatSize(5 * 1024 * 1024)).toBe("5.0 MB");
     expect(formatSize(null)).toBe("");
+  });
+});
+
+describe("trying an upload again", () => {
+  test("a document that already arrived is not sent a second time", () => {
+    const files = [{ uri: "a" }, { uri: "b" }, { uri: "c" }];
+    expect(leftToUpload(files, [])).toEqual(files);
+    expect(leftToUpload(files, ["a"])).toEqual([{ uri: "b" }, { uri: "c" }]);
+    expect(leftToUpload(files, ["a", "b", "c"])).toEqual([]);
   });
 });

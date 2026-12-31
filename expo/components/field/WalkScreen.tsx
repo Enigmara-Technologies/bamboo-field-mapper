@@ -94,24 +94,25 @@ export function WalkScreen({ onHome }: { onHome?: () => void }) {
     : block?.reason === "tooClose" ? t("tooClose").replace("{d}", metres(block.distanceM)).replace("{m}", String(minSpacingM))
     : null;
 
-  const save = async (kind: RecordKind, extra: Pick<NewRecord, "note" | "media"> = {}) => {
+  /** Resolves true only when the record is safely on the phone, so a caller never clears what the farmer typed too early. */
+  const save = async (kind: RecordKind, extra: Pick<NewRecord, "note" | "media"> = {}): Promise<boolean> => {
     if (!farmer) {
       setFarmerOpen(true);
-      return;
+      return false;
     }
     if (!fix || !cell) {
       toast.show({ message: t("waitForGps") });
-      return;
+      return false;
     }
     if (!canRegister(fix.accuracyM)) {
       toast.show({ message: tooWeak });
-      return;
+      return false;
     }
     if (kind === "spot") {
       const blocked = blockFor(cell, bamboo, minSpacingM);
       if (blocked) {
         if (blockText) toast.show({ message: blockText });
-        return;
+        return false;
       }
     }
     const centre = cellCentre(cell);
@@ -124,8 +125,10 @@ export function WalkScreen({ onHome }: { onHome?: () => void }) {
       success();
       toast.show({ message: t("savedOnPhone") });
       runSync();
+      return true;
     } catch {
       toast.show({ message: t("notSaved") });
+      return false;
     } finally {
       setBusy(false);
     }
@@ -470,7 +473,8 @@ export function WalkScreen({ onHome }: { onHome?: () => void }) {
                 accessibilityRole="button"
                 disabled={!note.trim() || busy}
                 onPress={async () => {
-                  await save("note", { note: note.trim() });
+                  // The words stay in the box until the note is really saved.
+                  if (!(await save("note", { note: note.trim() }))) return;
                   setNote("");
                   setNoteOpen(false);
                 }}

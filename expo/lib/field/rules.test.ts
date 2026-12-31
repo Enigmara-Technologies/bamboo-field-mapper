@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { cellAt, cellCentre, cellsAround, geodeCellAt } from "./h3";
-import { canRegister, deleteFlow, gpsQuality, offlineMapPlan, latLngAt, metresFrom, newId, sentRecords, waitingToSend } from "./rules";
+import { FIX_MAX_AGE_MS, fixIsFresh, canRegister, deleteFlow, gpsQuality, offlineMapPlan, latLngAt, metresFrom, newId, sentRecords, waitingToSend } from "./rules";
 import type { FieldRecord } from "./types";
 
 const rec = (id: string, sync: "waiting" | "sent", createdAt: number): FieldRecord => ({
@@ -106,4 +106,13 @@ test("ids are unique UUIDs", () => {
   const ids = new Set(Array.from({ length: 500 }, () => newId()));
   expect(ids.size).toBe(500);
   expect([...ids][0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+});
+
+describe("an old position", () => {
+  test("counts as where the phone is for 15 seconds only", () => {
+    expect(fixIsFresh(1000, 1000)).toBe(true);
+    expect(fixIsFresh(1000, 1000 + FIX_MAX_AGE_MS)).toBe(true);
+    expect(fixIsFresh(1000, 1001 + FIX_MAX_AGE_MS)).toBe(false);
+    expect(fixIsFresh(2000, 1000)).toBe(false);
+  });
 });

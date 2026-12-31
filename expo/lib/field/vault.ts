@@ -85,6 +85,11 @@ export function canUploadVault(confirmed: boolean, files: number, busy: boolean)
   return confirmed && files > 0 && !busy;
 }
 
+/** The documents still to go up: one that already arrived is never sent a second time. */
+export function leftToUpload<T extends { uri: string }>(files: T[], done: readonly string[]): T[] {
+  return files.filter((f) => !done.includes(f.uri));
+}
+
 export function formatSize(bytes: number | null): string {
   if (bytes == null) return "";
   if (bytes < 1024) return `${bytes} B`;

@@ -13,7 +13,7 @@ import { fileLink, loadVault, removeFile, uploadFile, type Picked, type VaultVie
 import { useHelper } from "@/lib/field/helperSession";
 import { DocumentPicker, ImagePicker } from "@/lib/field/native";
 import { useField } from "@/lib/field/store";
-import { allowedFile, canUploadVault, formatSize, mayRemove, VAULT_CATEGORIES, VAULT_MIME, type VaultCategory, type VaultFile } from "@/lib/field/vault";
+import { allowedFile, canUploadVault, formatSize, leftToUpload, mayRemove, VAULT_CATEGORIES, VAULT_MIME, type VaultCategory, type VaultFile } from "@/lib/field/vault";
 import { success, tick } from "@/lib/haptics";
 import { useT, type Key } from "@/lib/i18n";
 import { symbolProps } from "@/lib/symbols";
@@ -206,8 +206,11 @@ function UploadSheet({ files, onClose, onDone, locale }: { files: Picked[] | nul
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Key | null>(null);
+  // The documents of this pick that have already arrived: trying again sends only the others.
+  const [arrived, setArrived] = useState<string[]>([]);
 
   useEffect(() => {
+    setArrived([]);
     // A new pick starts with the box empty: the permission is confirmed for these documents, not for earlier ones.
     setConfirmed(false);
     setProblem(null);
@@ -219,9 +222,13 @@ function UploadSheet({ files, onClose, onDone, locale }: { files: Picked[] | nul
     if (!files || !ready) return;
     setBusy(true);
     setProblem(null);
-    for (const file of files) {
+    const up = [...arrived];
+    for (const file of leftToUpload(files, arrived)) {
       const result = await uploadFile(file, category, locale);
-      if (result !== "ok") {
+      if (result === "ok") {
+        up.push(file.uri);
+        setArrived([...up]);
+      } else {
         setBusy(false);
         return setProblem(result === "offline" ? "hOffline" : result === "refused" ? "vaultRefused" : "vaultUploadFailed");
       }
@@ -238,7 +245,14 @@ function UploadSheet({ files, onClose, onDone, locale }: { files: Picked[] | nul
         <Text className="text-[28px] font-bold leading-[34px] text-foreground">{t("vaultUploadTitle")}</Text>
         <View className="mt-item">
           {(files ?? []).map((f) => (
-            <Text key={f.uri} className="text-[17px] leading-[24px] text-foreground">{f.name}</Text>
+            <View key={f.uri} className="flex-row items-center gap-stack">
+              <Text className="flex-1 text-[17px] leading-[24px] text-foreground">{f.name}</Text>
+              {arrived.includes(f.uri) ? (
+                <View testID="vault-arrived" accessibilityLabel={t("vaultUploaded")}>
+                  <SymbolView {...symbolProps("checkmark")} size={20} tintColor={c.primary} />
+                </View>
+              ) : null}
+            </View>
           ))}
         </View>
         <Text className="mb-stack mt-group text-[15px] font-semibold text-muted-foreground">{t("vaultKind")}</Text>

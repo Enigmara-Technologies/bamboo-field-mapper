@@ -389,6 +389,17 @@ export async function dropPlot(id: string) {
 }
 
 /**
+ * A plot the farmer deleted while it was being sent: the server took it, the phone no longer has it. It comes back
+ * emptied and marked deleted, and waits until the server has removed it too.
+ */
+export async function takeBackPlot(sent: AreaRecord, heldCells: number) {
+  if (state.areas.some((a) => a.id === sent.id)) return;
+  const gone: AreaRecord = { ...sent, deleted: true, cells: [], sync: "waiting", updatedAt: Date.now(), revision: sent.revision + 1, sentCells: heldCells, refused: undefined, attempts: 0 };
+  await writeArea(gone);
+  set({ areas: [...state.areas, gone] });
+}
+
+/**
  * Only ever called after the two delete confirmations. A plot the server holds is kept, emptied and marked deleted,
  * until the server has been told, so its bamboo places are given free there too.
  */

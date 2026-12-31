@@ -4,12 +4,12 @@ import { AppState, Platform } from "react-native";
 import { mediaUri } from "./disk";
 import { tr } from "../i18n";
 import { chime, ring } from "./alarm";
-import { plotAnswer, waitingPlots } from "./areas";
+import { plotAfterSend, plotAnswer, waitingPlots } from "./areas";
 import { linkAnswer, NETWORK_FRESH_MS, parseNetwork } from "./network";
 import { checkApp } from "./appCheck";
 import { fn, PUBLIC_KEY } from "./server";
 import { connectionStep, rejectReason, waitingToSend, type GridUpdate } from "./rules";
-import { applyGrid, dropPlot, getState, gridCursor, patchFarmer, patchPlot, patchRecord } from "./store";
+import { applyGrid, dropPlot, takeBackPlot, getState, gridCursor, patchFarmer, patchPlot, patchRecord } from "./store";
 import type { AreaRecord, FieldRecord, RejectReason } from "./types";
 
 const INTAKE_URL = fn("field-intake");
@@ -145,10 +145,15 @@ async function uploadPlot(area: AreaRecord, onPart: (part: number) => void): Pro
     if (res.status < 200 || res.status >= 300) return "refused";
     const answer = plotAnswer(res.body, area);
     if (!answer) return "refused";
-    // The farmer may have changed the plot while it went up: then the newer version still waits.
-    const now = getState().areas.find((a) => a.id === area.id);
-    if (!now || now.revision !== area.revision) return "sent";
-    if (area.deleted) {
+    const next = plotAfterSend(area, getState().areas.find((a) => a.id === area.id));
+    if (next === "nothing") return "sent";
+    if (next === "takeBack") {
+      // Deleted on the phone while it went up: the server is told to remove it in the next round.
+      await takeBackPlot(area, area.cells.length - answer.refused.length);
+      again = true;
+      return "sent";
+    }
+    if (next === "drop") {
       await dropPlot(area.id);
       return "sent";
     }

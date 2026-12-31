@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { areaM2, crossesItself, formatHa, fromLocal, hitOutline, livePlots, nextPlotNumber, outlineProblem, plotAnswer, plotClumps, type LatLng } from "./areas";
+import { areaM2, crossesItself, formatHa, fromLocal, hitOutline, livePlots, nextPlotNumber, outlineProblem, plotAfterSend, plotAnswer, plotClumps, type LatLng } from "./areas";
 import { bambooIndex, cellAt, cellDistanceM, fillArea } from "./h3";
 import { clumpCount } from "./rules";
 import type { AreaRecord } from "./types";
@@ -108,5 +108,21 @@ describe("plots of a farmer", () => {
     expect(plotAnswer({ ok: true, id: "a", revision: 1 }, { id: "a", revision: 2 })).toBeNull();
     expect(plotAnswer({ ok: true, id: "b", revision: 2 }, { id: "a", revision: 2 })).toBeNull();
     expect(plotAnswer({ id: "a", revision: 2 }, { id: "a", revision: 2 })).toBeNull();
+  });
+});
+
+describe("a plot after the server confirmed it", () => {
+  test("deleted on the phone while it went up: the server must be told to remove it", () => {
+    expect(plotAfterSend({ revision: 1 }, undefined)).toBe("takeBack");
+  });
+  test("a confirmed delete of a plot already gone needs nothing more", () => {
+    expect(plotAfterSend({ revision: 2, deleted: true }, undefined)).toBe("nothing");
+  });
+  test("changed while it went up: the newer version still waits", () => {
+    expect(plotAfterSend({ revision: 1 }, { revision: 2 })).toBe("nothing");
+  });
+  test("unchanged: marked as sent, or taken off the phone when it was a delete", () => {
+    expect(plotAfterSend({ revision: 3 }, { revision: 3 })).toBe("mark");
+    expect(plotAfterSend({ revision: 3, deleted: true }, { revision: 3 })).toBe("drop");
   });
 });

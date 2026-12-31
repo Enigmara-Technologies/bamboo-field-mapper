@@ -40,6 +40,12 @@ export function canRegister(accuracyM: number | null): boolean {
   return accuracyM != null && accuracyM <= MIN_ACCURACY_M;
 }
 
+/** A position older than this is no longer where the phone is: the farmer may have walked on, or the signal is gone. */
+export const FIX_MAX_AGE_MS = 15000;
+export function fixIsFresh(at: number, now: number): boolean {
+  return now - at >= 0 && now - at <= FIX_MAX_AGE_MS;
+}
+
 export type GpsQuality = "good" | "fair" | "weak";
 /** Location confidence: high within 4 m, medium up to the 8 m limit, too low beyond it. */
 export function gpsQuality(accuracyM: number | null): GpsQuality {

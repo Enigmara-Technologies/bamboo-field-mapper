@@ -1,5 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
+import { Platform } from "react-native";
 
+import { fixIsFresh } from "./rules";
 import { Location, watchSatellites, type Satellites } from "./native";
 
 export interface Fix {
@@ -7,6 +9,8 @@ export interface Fix {
   lng: number;
   accuracyM: number | null;
   altitudeM: number | null;
+  /** When the phone gave this position, on the phone's clock. */
+  at: number;
 }
 export type GpsState = { status: "missing" | "ask" | "denied" | "finding" } | { status: "fix"; fix: Fix };
 
@@ -17,6 +21,12 @@ let watching: { remove: () => void } | null = null;
 let starting = false;
 let stopSatellites: (() => void) | null = null;
 let users = 0;
+let ageCheck: ReturnType<typeof setInterval> | null = null;
+
+/** An old position is never shown as "you are here": the screens wait for a new one. */
+function forget() {
+  if (current.gps.status === "fix") set({ gps: { status: "finding" } });
+}
 
 function set(next: Partial<typeof current>) {
   current = { ...current, ...next };
@@ -33,7 +43,7 @@ const read = () => current;
 async function watch() {
   if (!Location || watching || starting) return;
   starting = true;
-  if (current.gps.status !== "fix") set({ gps: { status: "finding" } });
+  set({ gps: { status: "finding" } });
   try {
     const sub = await Location.watchPositionAsync(
       { accuracy: Location.Accuracy.BestForNavigation, timeInterval: 1000, distanceInterval: 0 },
@@ -41,7 +51,7 @@ async function watch() {
         set({
           gps: {
             status: "fix",
-            fix: { lat: p.coords.latitude, lng: p.coords.longitude, accuracyM: p.coords.accuracy, altitudeM: p.coords.altitude },
+            fix: { lat: p.coords.latitude, lng: p.coords.longitude, accuracyM: p.coords.accuracy, altitudeM: p.coords.altitude, at: Date.now() },
           },
         }),
     );
@@ -49,6 +59,13 @@ async function watch() {
       watching = sub;
       // Android only: how many satellites the phone is using. Stays null on iPhone, which does not tell apps.
       stopSatellites ??= watchSatellites((satellites) => set({ satellites }));
+      // Phones report about once a second; when they stop (no signal, app was in the background), the last position is dropped.
+      // A browser reports only when the position changes, so there the last one stays.
+      if (Platform.OS !== "web") {
+        ageCheck ??= setInterval(() => {
+          if (current.gps.status === "fix" && !fixIsFresh(current.gps.fix.at, Date.now())) forget();
+        }, 2000);
+      }
     } else {
       sub.remove();
     }
@@ -64,6 +81,10 @@ function stop() {
   watching = null;
   stopSatellites?.();
   stopSatellites = null;
+  if (ageCheck) clearInterval(ageCheck);
+  ageCheck = null;
+  // Nobody is watching any more: whatever was last seen is old by the time a screen opens again.
+  forget();
 }
 
 function turnOn() {

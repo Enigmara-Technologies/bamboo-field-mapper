@@ -187,3 +187,16 @@ export function plotAnswer(body: unknown, area: { id: string; revision: number }
   if (b.ok !== true || b.id !== area.id || b.revision !== area.revision) return null;
   return { refused: Array.isArray(b.refused) ? b.refused.filter((c): c is string => typeof c === "string") : [] };
 }
+
+/**
+ * What to do with a plot once the server has confirmed the version that was sent.
+ * "takeBack": the farmer deleted the plot while it went up, so the server now holds a plot the phone no longer has;
+ * it must be told to remove it.
+ */
+export type AfterSend = "nothing" | "takeBack" | "drop" | "mark";
+export function plotAfterSend(sent: { revision: number; deleted?: boolean }, now: { revision: number } | undefined): AfterSend {
+  if (!now) return sent.deleted ? "nothing" : "takeBack";
+  // The farmer changed the plot while it went up: the newer version still waits.
+  if (now.revision !== sent.revision) return "nothing";
+  return sent.deleted ? "drop" : "mark";
+}
