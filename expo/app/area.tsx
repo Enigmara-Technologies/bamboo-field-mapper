@@ -46,7 +46,9 @@ export default function PlotScreen() {
   const [deleting, setDeleting] = useState(false);
   const [leave, setLeave] = useState<(() => void) | null>(null);
   const [left, setLeft] = useState(false);
-  const dirty = history.length > 0 && !left;
+  // The way out the farmer chose after "Leave": it runs only once the guard below is off, or the guard would catch it again.
+  const [going, setGoing] = useState<(() => void) | null>(null);
+  const dirty = history.length > 0 && !left && going == null;
 
   const change = (next: LatLng[]) => {
     setHistory((h) => [...h.slice(-49), corners]);
@@ -85,6 +87,9 @@ export default function PlotScreen() {
   useEffect(() => {
     if (left) router.back();
   }, [left, router]);
+  useEffect(() => {
+    going?.();
+  }, [going]);
 
   const tooWeak = t("gpsTooWeak").replace("{m}", String(MIN_ACCURACY_M));
   const onTap = (p: LatLng, reachM: number) => {
@@ -287,7 +292,7 @@ export default function PlotScreen() {
                 onPress={() => {
                   const go = leave;
                   setLeave(null);
-                  go?.();
+                  if (go) setGoing(() => go);
                 }}
                 className="min-h-[56px] items-center justify-center rounded-control bg-secondary px-4 active:opacity-70"
               >
