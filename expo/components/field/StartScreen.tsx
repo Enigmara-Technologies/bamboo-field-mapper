@@ -45,10 +45,16 @@ export function StartScreen() {
   const { invite } = useLocalSearchParams<{ invite?: string }>();
   const linked = typeof invite === "string" ? inviteFromScan(invite) : null;
   const linkedTeam = typeof invite === "string" && !linked ? teamTokenFromScan(invite) : null;
+  const [code, setCode] = useState<string | undefined>(undefined);
   useEffect(() => {
-    if (linked && field.ready) setJoining(true);
-    if (linkedTeam && field.ready) setTeam(linkedTeam);
-  }, [linked, linkedTeam, field.ready]);
+    if (!field.ready || (!linked && !linkedTeam)) return;
+    if (linked) {
+      setCode(linked);
+      setJoining(true);
+    } else if (linkedTeam) setTeam(linkedTeam);
+    // The link is used once: the next person on this phone starts with an empty start screen.
+    router.setParams({ invite: undefined });
+  }, [linked, linkedTeam, field.ready, router]);
 
   return (
     <View className={`flex-1 ${ground}`}>
@@ -101,10 +107,14 @@ export function StartScreen() {
       </View>
       <Register
         open={joining}
-        onClose={() => setJoining(false)}
-        initialCode={linked ?? undefined}
+        onClose={() => {
+          setJoining(false);
+          setCode(undefined);
+        }}
+        initialCode={code}
         onTeam={(token) => {
           setJoining(false);
+          setCode(undefined);
           setTeam(token);
         }}
       />
