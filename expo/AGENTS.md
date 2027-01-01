@@ -12,3 +12,8 @@
 - Everyone lands on the main menu (`RoleHome`, contents per role in `homeTiles` in `release.ts`); every page with a title bar renders `MenuAction`, and the recording screen has its own Menu button. Why: user requirement; people must always find the way back.
 - Sign-in (`FarmerSheet`) asks for BST ID and name only and never for a role; a farmer's "who helped you" question is asked where land tools open (`RoleHome`, guard in `app/walk.tsx`). Why: one sign-in for every role.
 - Registration answers for tribe and land are choices, not typed text (`MINDORO_TRIBES`, `whoMissing`, `registerBody` in `invite.ts`). Why: user requirement; clean data for BST.
+
+# BST Field: BST admins
+
+- Admin pages (`app/admin*.tsx`, `AdminParts.tsx`) render only inside `AdminGate`: the back office's own answer to `field-admin?view=me` for the signed-in account (`checkAdmin` in `helperSession.ts`), never a BST ID or a role kept on the phone. Answers live in screen state only (`useAdminLoad`, `useAdminPages`) and drop on sign-out, another person or a 403. Rules are pure functions in `admin.ts`. Why: private network data on shared phones.
+- Admin phone alerts are `adminPush.ts` (`adminPush.web.ts` in the browser): permission is asked only after an admin taps Enable; the token is the native FCM one, kept in protected storage, removed when the account leaves (`setLeaveHook`), never logged. `expo/google-services.json` is added to the build by `app.config.js`; the Firebase service-account file never goes into this project. Why: BST's server sends through Firebase directly, and only opted-in admins may be reached.

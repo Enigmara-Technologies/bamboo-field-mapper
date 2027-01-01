@@ -56,3 +56,8 @@
 - [x] Registration asks tribe member or individual farmer; tribe members pick one of the 8 Mindoro tribes and titled land or ancestral domain
 - [ ] Back office keeps "tribe member / individual" and "titled land / ancestral domain" as fields of their own and shows them to admins (waits on: user pasting `bst-field-tribe-land-request.md` from Files into the "Bamboo Synergy Technologies" project)
 - [ ] Android release 1.3.0 (waits on: owner running the GitHub build and entering 1.3.0 under Admin → BST Field App → App releases)
+
+- [x] Admin statistics for BST admins (overview, teams, farmers with search and filters, farmer details, team members, activity), shown only to accounts the back office confirms as admin (app version 1.4.0)
+- [x] Admin phone alerts: settings page, opt-in on the phone, Firebase file in the Android build, removal when the admin leaves the phone
+- [ ] Android release 1.4.0 (waits on: owner running the GitHub build and entering 1.4.0 under Admin → BST Field App → App releases)
+- [ ] Admin pages tried with a real admin account, and alerts tried on a real Android phone: opt-in, permission refused, test alert, instant alert, evening summary, switching off, sign-out, token change (waits on: release 1.4.0 and Firebase linked on the BST website)
