@@ -1,10 +1,10 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from "react-native";
+import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { AdminGate, AdminProblemView, AdminSkeleton, ChoiceRow, Hairline, LinkRow, SectionTitle, useAdminPages } from "@/components/field/AdminParts";
+import { AdminGate, AdminProblemView, AdminSkeleton, ChoiceRow, Hairline, MoreFooter, LinkRow, SectionTitle, useAdminPages } from "@/components/field/AdminParts";
 import { MenuAction } from "@/components/field/MenuAction";
 import { DateField } from "@/components/native/DateField";
 import { Input } from "@/components/ui/Input";
@@ -83,13 +83,7 @@ function Farmers() {
         ListEmptyComponent={
           busy === "first" ? <AdminSkeleton /> : problem ? <AdminProblemView problem={problem} onRetry={retry} /> : <Text className="mt-inset text-[17px] leading-[24px] text-foreground">{t("aNoFarmers")}</Text>
         }
-        ListFooterComponent={
-          busy === "more" ? (
-            <ActivityIndicator style={{ marginTop: 16 }} color={c.mutedForeground} />
-          ) : problem && page.rows.length ? (
-            <AdminProblemView problem={problem} onRetry={retry} />
-          ) : undefined
-        }
+        ListFooterComponent={page.rows.length ? <MoreFooter busy={busy === "more"} problem={problem} more={!page.done} onMore={more} onRetry={retry} /> : undefined}
         renderItem={({ item }) => (
           <LinkRow
             testID={`farmer-${item.id}`}

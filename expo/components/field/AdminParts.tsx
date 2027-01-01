@@ -1,7 +1,7 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { SymbolView, type AndroidSymbol, type SFSymbol } from "expo-symbols";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Pressable, View } from "react-native";
+import { ActivityIndicator, Pressable, View } from "react-native";
 
 import { Text } from "@/components/ui/Text";
 import { addPage, emptyPage, type AdminProblem, type Got, type Paged } from "@/lib/field/admin";
@@ -195,6 +195,23 @@ export function LinkRow({ icon, android, title, sub, value, onPress, testID, dan
       </View>
       {value ? <Text className="text-[17px] font-bold text-foreground" style={{ fontVariant: ["tabular-nums"] }}>{value}</Text> : null}
       <SymbolView {...symbolProps("chevron.right")} size={18} tintColor={c.mutedForeground} />
+    </Pressable>
+  );
+}
+
+/**
+ * Under a list that is read page by page: the next page on its way, why it did not come, or the way to ask for it.
+ * The button is there as well as the scrolling, because a list shorter than the screen cannot be scrolled to its end.
+ */
+export function MoreFooter({ busy, problem, more, onMore, onRetry }: { busy: boolean; problem: AdminProblem | null; more: boolean; onMore: () => void; onRetry: () => void }) {
+  const t = useT();
+  const c = useThemeColors();
+  if (busy) return <ActivityIndicator style={{ marginTop: 16 }} color={c.mutedForeground} />;
+  if (problem) return <AdminProblemView problem={problem} onRetry={onRetry} />;
+  if (!more) return null;
+  return (
+    <Pressable testID="list-more" accessibilityRole="button" onPress={onMore} className="mt-inset min-h-[48px] items-center justify-center rounded-control bg-secondary px-4 active:opacity-70">
+      <Text className="text-[17px] font-semibold text-foreground">{t("aMore")}</Text>
     </Pressable>
   );
 }

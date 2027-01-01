@@ -1,9 +1,9 @@
 import { Stack } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, View } from "react-native";
+import { FlatList, KeyboardAvoidingView, Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { AdminGate, AdminProblemView, AdminSkeleton, Hairline, useAdminPages } from "@/components/field/AdminParts";
+import { AdminGate, AdminProblemView, AdminSkeleton, Hairline, MoreFooter, useAdminPages } from "@/components/field/AdminParts";
 import { MenuAction } from "@/components/field/MenuAction";
 import { Input } from "@/components/ui/Input";
 import { Text } from "@/components/ui/Text";
@@ -67,7 +67,7 @@ function Members() {
         </View>
       }
       ListEmptyComponent={busy === "first" ? <AdminSkeleton /> : problem ? <AdminProblemView problem={problem} onRetry={retry} /> : <Text className="mt-inset text-[17px] leading-[24px] text-foreground">{t("aNoMembers")}</Text>}
-      ListFooterComponent={busy === "more" ? <ActivityIndicator style={{ marginTop: 16 }} color={c.mutedForeground} /> : problem && page.rows.length ? <AdminProblemView problem={problem} onRetry={retry} /> : undefined}
+      ListFooterComponent={page.rows.length ? <MoreFooter busy={busy === "more"} problem={problem} more={!page.done} onMore={more} onRetry={retry} /> : undefined}
       renderItem={({ item }) => (
         <View testID={`member-${item.id}`} className="py-item">
           <View className="flex-row items-center gap-item">

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "135271982719",
+    "project_id": "bst-field-app",
+    "storage_bucket": "bst-field-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:135271982719:android:ff957bdfc018e38507c14a",
+        "android_client_info": {
+          "package_name": "app.pacb44ef1b9eb4e74aec29144de6cf9b2"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBUpA9HKc77C4TT7WQM-Q-aBy7KhB8OspI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,9 +1,9 @@
 import { Stack } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, View } from "react-native";
+import { FlatList, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { AdminGate, AdminProblemView, AdminSkeleton, Hairline, PAGE } from "@/components/field/AdminParts";
+import { AdminGate, AdminProblemView, AdminSkeleton, Hairline, MoreFooter, PAGE } from "@/components/field/AdminParts";
 import { MenuAction } from "@/components/field/MenuAction";
 import { Text } from "@/components/ui/Text";
 import { addEvents, eventTitle, formatWhen, oldestId, type ActivityEvent, type AdminProblem } from "@/lib/field/admin";
@@ -13,7 +13,6 @@ import { useHelper } from "@/lib/field/helperSession";
 import { groupFarmerId } from "@/lib/field/rules";
 import { useField } from "@/lib/field/store";
 import { useT } from "@/lib/i18n";
-import { useThemeColors } from "@/lib/theme";
 
 /** What reached the back office, newest first: registrations, plots, clumps and review hints. */
 export default function AdminActivityScreen() {
@@ -31,7 +30,6 @@ export default function AdminActivityScreen() {
 
 function Activity() {
   const t = useT();
-  const c = useThemeColors();
   const insets = useSafeAreaInsets();
   const language = useField().settings.language === "fil" ? "fil" : "en";
   const helper = useHelper();
@@ -83,7 +81,7 @@ function Activity() {
       ItemSeparatorComponent={Hairline}
       ListHeaderComponent={<Text className="mb-stack text-[13px] leading-[18px] text-muted-foreground">{t("aActivityNote")}</Text>}
       ListEmptyComponent={busy === "first" ? <AdminSkeleton /> : problem ? <AdminProblemView problem={problem} onRetry={() => load("first")} /> : <Text className="mt-inset text-[17px] leading-[24px] text-foreground">{t("aNoActivity")}</Text>}
-      ListFooterComponent={busy === "more" ? <ActivityIndicator style={{ marginTop: 16 }} color={c.mutedForeground} /> : problem && list.events.length ? <AdminProblemView problem={problem} onRetry={() => load("more")} /> : undefined}
+      ListFooterComponent={list.events.length ? <MoreFooter busy={busy === "more"} problem={problem} more={!list.done} onMore={() => load("more")} onRetry={() => load("more")} /> : undefined}
       renderItem={({ item }) => {
         const who = item.farmerName || (item.farmerId ? groupFarmerId(item.farmerId) : "");
         const what =
