@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Linking, Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useAdmin } from "@/components/field/AdminParts";
 import { FarmerSheet } from "@/components/field/FarmerSheet";
 import { Text } from "@/components/ui/Text";
 import { useToast } from "@/components/ui/Toast";
@@ -34,6 +35,8 @@ const tiles: Record<Tile, { icon: SFSymbol; android?: AndroidSymbol; title: Key;
   handover: { icon: "person.badge.plus", android: "person_add", title: "homeHandover", sub: "homeHandoverSub" },
   dashboard: { icon: "safari", title: "homeDashboard", sub: "homeDashboardSub" },
   settings: { icon: "gearshape.fill", title: "settings", sub: "homeSettingsSub", to: "/settings" },
+  admin: { icon: "chart.bar", title: "aTitle", sub: "aTileSub", to: "/admin" },
+  account: { icon: "person.crop.circle", android: "account_circle", title: "aAccount", sub: "aAccountSub", to: "/helper" },
 };
 
 /**
@@ -50,6 +53,8 @@ export function RoleHome() {
   const field = useField();
   // A signed-in helper sees their estimate here, kept fresh while this page is shown.
   const helper = useHelperFresh();
+  // Whether the signed-in BST account is an admin's is the back office's answer, never the role kept on this phone.
+  const admin = useAdmin();
   const me = activeFarmer(field);
   const [sheet, setSheet] = useState(false);
   // A farmer who has not said yet who helped them sign up says it before the land tools open.
@@ -58,7 +63,7 @@ export function RoleHome() {
   const [handing, setHanding] = useState(false);
   if (!me) return null;
   const isHelper = me.role === "facilitator" || me.role === "ambassador";
-  const list = homeTiles(me.role);
+  const list = homeTiles(me.role, helper.status === "in" ? (admin.admin === true ? "admin" : "in") : helper.status === "out" ? "out" : undefined);
   const waiting = waitingToSend(farmerRecords(field.records, me.id)).length + waitingPlots(field.areas).filter((a) => a.farmerId === me.id).length;
   const est = helper.dashboard ? dashboardEstimate(helper.dashboard) : null;
 

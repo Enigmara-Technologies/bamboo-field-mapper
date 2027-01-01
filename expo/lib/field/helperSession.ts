@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 
+import { isAdminAnswer } from "./admin";
 import { parseDashboard, type Dashboard } from "./helper";
 import { secureDelete, secureGet, secureSet } from "./secure";
 import { PUBLIC_KEY, SERVER } from "./server";
@@ -15,10 +16,14 @@ export interface HelperState {
   loading: boolean;
   problem: "offline" | "failed" | null;
   loadedAt: number;
+  /** Whether the back office confirmed this account as a BST admin. Null: not asked yet. Never taken from a role on the phone. */
+  admin: boolean | null;
+  /** The account is no Facilitator or Ambassador: it stays signed in only because it is an admin's. */
+  notHelper: boolean;
 }
 
 const KEY = "bst_helper_session";
-let state: HelperState = { status: "starting", dashboard: null, loading: false, problem: null, loadedAt: 0 };
+let state: HelperState = { status: "starting", dashboard: null, loading: false, problem: null, loadedAt: 0, admin: null, notHelper: false };
 // The pass for the back office. It lives in memory; only what renews it goes into the phone's protected storage.
 let access: { token: string; until: number } | null = null;
 let refresh: string | null = null;
@@ -77,12 +82,29 @@ async function keep(body: unknown): Promise<boolean> {
   return true;
 }
 
-async function forget() {
+/**
+ * What must happen when the account leaves this phone: an admin's phone is taken off BST's alert list.
+ * `bearer`: a pass that is still good, or null when there is none (no internet, or the sign-in already ended).
+ */
+interface LeaveHook {
+  /** Whether a pass is worth fetching for it. */
+  wants: () => Promise<boolean>;
+  run: (bearer: string | null) => Promise<void>;
+}
+let leaveHook: LeaveHook | null = null;
+export function setLeaveHook(hook: LeaveHook) {
+  leaveHook = hook;
+}
+
+async function forget(bearer: string | null = null) {
   access = null;
   refresh = null;
   uid = null;
+  adminAsked = null;
   await secureDelete(KEY);
-  set({ status: "out", dashboard: null, loading: false, problem: null, loadedAt: 0 });
+  // Everything private leaves the screen first; the alert list is dealt with right after.
+  set({ status: "out", dashboard: null, loading: false, problem: null, loadedAt: 0, admin: null, notHelper: false });
+  await leaveHook?.run(bearer).catch(() => {});
 }
 
 let renewing: Promise<"ok" | "offline" | "ended"> | null = null;
@@ -131,6 +153,35 @@ export async function authed(path: string, call: Call = {}): Promise<Answer | "o
 }
 const rpc = (name: string, body: unknown) => authed(`/rest/v1/rpc/${name}`, { body });
 
+let adminAsked: Promise<"yes" | "no" | "offline" | "ended"> | null = null;
+/**
+ * Ask the back office whether the signed-in account is a BST admin. Only its own "yes" counts: a BST ID, a role
+ * kept on the phone or an invite code never does. "offline": it could not be asked, so nothing admin is shown.
+ */
+export function checkAdmin(): Promise<"yes" | "no" | "offline" | "ended"> {
+  adminAsked ??= (async () => {
+    try {
+      await initHelper();
+      if (state.status !== "in") return "ended";
+      const res = await authed("/functions/v1/field-admin?view=me", { method: "GET" });
+      if (res === "offline" || res === "ended") return res;
+      // The sign-in may have ended while the answer was on its way.
+      if (state.status !== "in") return "ended";
+      if (res.status >= 500) return "offline";
+      const admin = isAdminAnswer(res.status, res.body);
+      set({ admin });
+      return admin ? "yes" : "no";
+    } finally {
+      adminAsked = null;
+    }
+  })();
+  return adminAsked;
+}
+/** The back office refused an admin request: every admin page closes at once. */
+export function notAdmin() {
+  if (state.admin !== false) set({ admin: false });
+}
+
 /** The pass itself, for sending a file, which goes up outside the ordinary calls. */
 export async function helperPass(): Promise<{ token: string; uid: string } | "offline" | "ended"> {
   const token = await pass();
@@ -157,24 +208,32 @@ export async function onePass(email: string, password: string): Promise<string |
   return res.status === 200 && typeof token === "string" ? token : "failed";
 }
 
-let started = false;
+let started: Promise<void> | null = null;
 /** Look for an earlier sign-in when the app opens. */
-export async function initHelper() {
-  if (started) return;
-  started = true;
-  refresh = await secureGet(KEY);
-  set({ status: refresh ? "in" : "out" });
+export function initHelper(): Promise<void> {
+  started ??= (async () => {
+    refresh = await secureGet(KEY);
+    set({ status: refresh ? "in" : "out" });
+  })();
+  return started;
 }
 
 /** Fetch the helper's codes, people and incentives again. */
 export async function loadDashboard(): Promise<void> {
-  if (state.status !== "in" || state.loading) return;
+  // An admin who is no Facilitator or Ambassador has no such figures to fetch.
+  if (state.status !== "in" || state.loading || state.notHelper) return;
   set({ loading: true, problem: null });
   const res = await rpc("my_helper_dashboard", {});
   if (res === "ended") return;
   if (res === "offline") return set({ loading: false, problem: "offline" });
   const dashboard = res.status === 200 ? parseDashboard(res.body) : null;
-  if (dashboard === "not_helper") return void (await helperSignOut());
+  if (dashboard === "not_helper") {
+    // Only a BST admin stays signed in without being a Facilitator or Ambassador.
+    const admin = state.admin === true ? "yes" : await checkAdmin();
+    if (admin === "yes") return set({ loading: false, notHelper: true });
+    if (admin === "offline") return set({ loading: false, problem: "offline" });
+    return void (await helperSignOut());
+  }
   if (!dashboard) return set({ loading: false, problem: "failed" });
   set({ loading: false, dashboard, loadedAt: Date.now() });
 }
@@ -191,19 +250,33 @@ export async function helperSignIn(email: string, password: string): Promise<"ok
     return first === "offline" ? "offline" : "failed";
   }
   const dashboard = first.status === 200 ? parseDashboard(first.body) : null;
-  if (!dashboard || dashboard === "not_helper") {
-    // Not a Facilitator or Ambassador: nothing stays signed in on the phone.
+  if (dashboard === "not_helper") {
+    // No Facilitator or Ambassador. A BST admin stays signed in for the admin pages; anyone else does not.
+    set({ status: "in" });
+    const admin = await checkAdmin();
+    if (admin === "yes") {
+      set({ dashboard: null, loading: false, problem: null, notHelper: true });
+      return "ok";
+    }
     await helperSignOut();
-    return dashboard === "not_helper" ? "not_helper" : "failed";
+    return admin === "offline" ? "offline" : "not_helper";
   }
-  set({ status: "in", dashboard, loading: false, problem: null, loadedAt: Date.now() });
+  if (!dashboard) {
+    await helperSignOut();
+    return "failed";
+  }
+  set({ status: "in", dashboard, loading: false, problem: null, loadedAt: Date.now(), notHelper: false });
+  // Whether this Facilitator or Ambassador is also an admin is asked quietly.
+  void checkAdmin();
   return "ok";
 }
 
 /** Sign the helper out: the pass is taken off the phone and the figures leave memory. */
 export async function helperSignOut(): Promise<void> {
-  const token = access?.token;
-  await forget();
+  let token = access && access.until > Date.now() ? access.token : null;
+  // An admin's phone is taken off BST's alert list with their own pass, so one is fetched if it ran out.
+  if (!token && refresh && (await leaveHook?.wants().catch(() => false)) && (await renew()) === "ok") token = access?.token ?? null;
+  await forget(token);
   // Tell the back office too, when it can be reached; the phone is signed out either way.
   if (token) void post("/auth/v1/logout?scope=local", {}, token);
 }

@@ -21,6 +21,8 @@ function tones(frequencies: number[]) {
   }
 }
 
+export const ADMIN_CHANNEL = "admin-activity";
+export function prepareAlerts() {}
 export async function alertsState(): Promise<AlertsState> {
   return "missing";
 }

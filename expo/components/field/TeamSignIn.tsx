@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Input } from "@/components/ui/Input";
 import { Text } from "@/components/ui/Text";
-import { helperNow, helperSignIn } from "@/lib/field/helperSession";
+import { helperNow, helperSignIn, helperSignOut } from "@/lib/field/helperSession";
 import { enterAsHelper } from "@/lib/field/store";
 import { runSync } from "@/lib/field/sync";
 import { success } from "@/lib/haptics";
@@ -52,7 +52,12 @@ export function TeamSignIn({ open, onClose }: { open: boolean; onClose: () => vo
       return;
     }
     setBusy(false);
-    setProblem(problems[result === "ok" ? "failed" : result]);
+    if (result === "ok") {
+      // A BST admin who is no Facilitator or Ambassador: the phone does not know their BST ID from this sign-in.
+      await helperSignOut();
+      return setProblem("aUseIdFirst");
+    }
+    setProblem(problems[result]);
   };
 
   return (

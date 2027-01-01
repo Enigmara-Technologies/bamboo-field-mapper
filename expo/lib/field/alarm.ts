@@ -1,18 +1,37 @@
 import { Platform, Vibration } from "react-native";
 
 import { success } from "../haptics";
+import { mayShowAlert } from "./admin";
+import { helperNow } from "./helperSession";
 import { Notifications } from "./native";
 
 const CHANNEL = "sync";
+/** Android's channel for the alerts BST's admins opt in to. The back office sends to this name. */
+export const ADMIN_CHANNEL = "admin-activity";
+let handling = false;
 let prepared = false;
+
+/**
+ * How a notice is shown while the app is open. The phone's own notices (internet is back, all sent) always show:
+ * the farmer may be looking at the land, not the screen. An alert meant for BST's admins shows only while an admin
+ * is signed in on this phone.
+ */
+export function prepareAlerts() {
+  if (!Notifications || handling) return;
+  handling = true;
+  Notifications.setNotificationHandler({
+    handleNotification: async (notice) => {
+      const session = helperNow();
+      const show = mayShowAlert(notice.request.content.data, { signedIn: session.status === "in", admin: session.admin });
+      return { shouldShowBanner: show, shouldShowList: show, shouldPlaySound: show, shouldSetBadge: false };
+    },
+  });
+}
 
 async function prepare() {
   if (!Notifications || prepared) return;
   prepared = true;
-  // Also while the app is open: the farmer may be looking at the land, not the screen.
-  Notifications.setNotificationHandler({
-    handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
-  });
+  prepareAlerts();
   if (Platform.OS === "android") {
     await Notifications.setNotificationChannelAsync(CHANNEL, {
       name: "Sending records",

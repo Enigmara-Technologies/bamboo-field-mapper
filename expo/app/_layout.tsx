@@ -18,6 +18,7 @@ import { OSBridge } from "../components/os/OSBridge";
 import { ExpandHost } from "../components/ui/ExpandCard";
 import { ReduceMotionSync, useEntranceReady } from "../lib/motion";
 import { navigationThemes, useAppColorScheme } from "../lib/theme";
+import { AdminAlerts } from "../components/field/AdminAlerts";
 import { SyncPanel } from "../components/field/SyncPanel";
 import { TermsGate } from "../components/field/TermsGate";
 import { UpdateNotice } from "../components/field/UpdateNotice";
@@ -124,8 +125,16 @@ export default function RootLayout() {
                     <Stack.Screen name="helper-facilitators" options={{ headerShown: true }} />
                     <Stack.Screen name="badge" options={{ headerShown: true }} />
                     <Stack.Screen name="vault" options={{ headerShown: true }} />
+                    <Stack.Screen name="admin" options={{ headerShown: true }} />
+                    <Stack.Screen name="admin-team" options={{ headerShown: true }} />
+                    <Stack.Screen name="admin-farmers" options={{ headerShown: true }} />
+                    <Stack.Screen name="admin-farmer" options={{ headerShown: true }} />
+                    <Stack.Screen name="admin-members" options={{ headerShown: true }} />
+                    <Stack.Screen name="admin-activity" options={{ headerShown: true }} />
+                    <Stack.Screen name="admin-alerts" options={{ headerShown: true }} />
                   </Stack>
                 </ExpandHost>
+                <AdminAlerts />
                 <SyncPanel />
                 <UpdateNotice />
                 <TermsGate />

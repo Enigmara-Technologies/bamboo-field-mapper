@@ -97,7 +97,7 @@ function Codes() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const toast = useToast();
-  const { dashboard: d, loading, problem } = useHelper();
+  const { dashboard: d, loading, problem, notHelper } = useHelper();
   const [pulling, setPulling] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   const [registering, setRegistering] = useState(false);
@@ -115,7 +115,15 @@ function Codes() {
   if (!d) {
     return (
       <ScrollView className="flex-1 bg-background" contentInsetAdjustmentBehavior="automatic" contentContainerStyle={padding}>
-        {loading || !problem ? (
+        {notHelper ? (
+          // A BST admin who is no Facilitator or Ambassador: there are no codes, only the admin pages.
+          <>
+            <Text className="text-[17px] leading-[24px] text-foreground">{t("aSignedInAdmin")}</Text>
+            <Pressable testID="to-admin" accessibilityRole="button" onPress={() => router.replace("/admin")} className={`mt-inset ${main} active:opacity-80`}>
+              <Text className="text-[17px] font-bold text-primary-foreground">{t("aTitle")}</Text>
+            </Pressable>
+          </>
+        ) : loading || !problem ? (
           // The shape of what is coming, while the first answer is on its way.
           <View>
             <View className="h-[20px] w-[160px] rounded-control bg-muted" />

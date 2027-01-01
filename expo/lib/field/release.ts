@@ -152,7 +152,7 @@ export function termsDueFor(account: Account | null): string | null | undefined 
   return account.terms.accepted ? null : account.terms.version;
 }
 
-export type Tile = "codes" | "people" | "incentives" | "facilitators" | "badge" | "vault" | "land" | "plots" | "saved" | "handover" | "dashboard" | "settings";
+export type Tile = "codes" | "people" | "incentives" | "facilitators" | "badge" | "vault" | "land" | "plots" | "saved" | "handover" | "dashboard" | "settings" | "admin" | "account";
 
 /**
  * What each role finds on the main menu, most used first. Everyone opens on it after signing in, farmers included,
@@ -160,11 +160,15 @@ export type Tile = "codes" | "people" | "incentives" | "facilitators" | "badge" 
  * Recording land is for farmers, Facilitators and Ambassadors only: a BST member who is none of these gets no land tools.
  * The badge and the file vault belong to a BST account, so farmers, who have none, do not get them.
  * "handover": a Facilitator or Ambassador lets a farmer or tribe member sign in and record on this phone.
+ * "admin": BST's admin statistics, only for an account the back office itself confirmed as admin ("admin").
+ * "account": a BST member who has not signed in with email and password yet ("out") finds the way to do so;
+ * farmers have no such account and never see either.
  */
-export function homeTiles(role: Role | undefined): Tile[] {
-  if (role === "ambassador") return ["codes", "people", "facilitators", "incentives", "badge", "vault", "land", "plots", "saved", "handover", "dashboard", "settings"];
-  if (role === "facilitator") return ["codes", "people", "incentives", "badge", "vault", "land", "plots", "saved", "handover", "dashboard", "settings"];
-  if (role === "user") return ["dashboard", "settings"];
+export function homeTiles(role: Role | undefined, account?: "out" | "in" | "admin"): Tile[] {
+  const admin: Tile[] = account === "admin" ? ["admin"] : [];
+  if (role === "ambassador") return ["codes", "people", "facilitators", "incentives", "badge", "vault", ...admin, "land", "plots", "saved", "handover", "dashboard", "settings"];
+  if (role === "facilitator") return ["codes", "people", "incentives", "badge", "vault", ...admin, "land", "plots", "saved", "handover", "dashboard", "settings"];
+  if (role === "user") return [...admin, "dashboard", ...(account === "out" ? (["account"] as Tile[]) : []), "settings"];
   return ["land", "plots", "saved", "settings"];
 }
 
